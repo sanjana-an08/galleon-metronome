@@ -81,6 +81,15 @@ const state = {
     trackRight: 730,
     trackY: 395,
   },
+  platform: {
+    x: WIDTH / 2,
+    y: 492,
+    width: 120,
+    height: 18,
+    minX: 190,
+    maxX: 710,
+    synced: false,
+  },
   bubbles: [],
   rays: [
     { x: 180, width: 90, speed: 0.18, offset: 0 },
@@ -297,6 +306,7 @@ function update(dt) {
   if (state.screen === "playing") {
     updatePlayer(dt);
     updateBallast(dt);
+    updatePlatform();
   }
 
   // Update bubbles
@@ -595,6 +605,65 @@ function drawHUD() {
   ctx.restore();
 }
 
+function updatePlatform() {
+  const plat = state.platform;
+  const center = (plat.minX + plat.maxX) / 2;
+  const amplitude = (plat.maxX - plat.minX) / 2;
+
+  // Movement speed is directly driven by the metronome beatTotal (BPM)
+  plat.x = center + Math.sin(state.beatTotal * Math.PI * 0.5) * amplitude;
+
+  const targetBpm = state.selectedLevel.bpm;
+  plat.synced = Math.abs(state.bpm - targetBpm) <= 3;
+}
+
+function drawMovingPlatform() {
+  if (state.screen !== "playing") return;
+
+  const plat = state.platform;
+  const left = plat.x - plat.width / 2;
+  const top = plat.y - plat.height / 2;
+
+  ctx.save();
+
+  // Visual synchronization effect when current tempo matches target tempo
+  if (plat.synced) {
+    const glowAlpha = 0.28 + state.beatPulse * 0.35;
+    ctx.shadowColor = `rgba(94, 234, 212, ${glowAlpha})`;
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = `rgba(94, 234, 212, ${0.55 + state.beatPulse * 0.45})`;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(left - 4, top - 4, plat.width + 8, plat.height + 8);
+  }
+
+  // Wooden/brass floating platform
+  const pGrad = ctx.createLinearGradient(left, top, left, top + plat.height);
+  pGrad.addColorStop(0, plat.synced ? "#2c5e63" : "#4a3822");
+  pGrad.addColorStop(1, plat.synced ? "#18383d" : "#2b1f12");
+  ctx.fillStyle = pGrad;
+  ctx.fillRect(left, top, plat.width, plat.height);
+
+  ctx.strokeStyle = plat.synced ? "#5eead4" : "#b08d57";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(left, top, plat.width, plat.height);
+
+  // Rivets on platform ends
+  ctx.fillStyle = plat.synced ? "#99f6e4" : "#d8c89e";
+  ctx.beginPath();
+  ctx.arc(left + 10, plat.y, 3, 0, Math.PI * 2);
+  ctx.arc(left + plat.width - 10, plat.y, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (plat.synced) {
+    ctx.fillStyle = "#5eead4";
+    ctx.font = "bold 11px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SYNCED", plat.x, top - 8);
+  }
+
+  ctx.restore();
+}
+
 function updatePlayer(dt) {
   const p = state.player;
   let ix = 0;
@@ -762,7 +831,11 @@ function drawRiggingTrack() {
 
   ctx.fillStyle = "#e6cfa0";
   ctx.font = "bold 14px Georgia, serif";
-  ctx.fillText(`TEMPO: ${state.bpm} BPM`, WIDTH / 2 + 10, trackY + 31);
+  ctx.fillText(
+    `TEMPO: ${state.bpm} BPM   |   TARGET: ${state.selectedLevel.bpm} BPM`,
+    WIDTH / 2 + 12,
+    trackY + 31
+  );
 
   ctx.fillStyle = "#94b8c7";
   ctx.font = "12px Georgia, serif";
@@ -841,6 +914,7 @@ function render() {
   drawSunkenGalleon();
   drawMetronome();
   drawRiggingTrack();
+  drawMovingPlatform();
   drawPlayer();
   drawBubbles();
   drawHUD();
