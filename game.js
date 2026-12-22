@@ -16,10 +16,10 @@ const levelList = document.getElementById("levelList");
 const soundBtn = document.getElementById("soundBtn");
 
 const LEVELS = [
-  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true, platformCount: 1, platformSpeedMult: 1.0 },
-  { id: "moving-cargo", name: "The Moving Cargo", bpm: 92, difficulty: "Normal", tutorial: false, platformCount: 2, platformSpeedMult: 1.25 },
-  { id: "trench", name: "Abyssal Trench", bpm: 108, difficulty: "Hard", tutorial: false, platformCount: 2, platformSpeedMult: 1.35 },
-  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master", tutorial: false, platformCount: 2, platformSpeedMult: 1.5 },
+  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true, platformCount: 1, platformSpeedMult: 1.0, splitConveyors: false },
+  { id: "moving-cargo", name: "The Moving Cargo", bpm: 92, difficulty: "Normal", tutorial: false, platformCount: 2, platformSpeedMult: 1.25, splitConveyors: false },
+  { id: "split-current", name: "Split Current", bpm: 108, difficulty: "Hard", tutorial: false, platformCount: 2, platformSpeedMult: 1.35, splitConveyors: true },
+  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master", tutorial: false, platformCount: 2, platformSpeedMult: 1.5, splitConveyors: true },
 ];
 
 // Web Audio API synthesizer for metronome & feedback sounds
@@ -179,7 +179,98 @@ function triggerGameOver() {
   setScreen("gameover");
 }
 
+function buildConveyorsForLevel(level) {
+  if (level.splitConveyors) {
+    return [
+      {
+        y: HEIGHT - 52,
+        left: 90,
+        right: 415,
+        height: 22,
+        dir: 1,
+        speed: 85,
+        items: [130, 260, 380],
+      },
+      {
+        y: HEIGHT - 52,
+        left: 485,
+        right: WIDTH - 90,
+        height: 22,
+        dir: -1,
+        speed: 110,
+        items: [520, 650, 770],
+      },
+      {
+        y: HEIGHT - 26,
+        left: 90,
+        right: 415,
+        height: 22,
+        dir: -1,
+        speed: 105,
+        items: [150, 290],
+      },
+      {
+        y: HEIGHT - 26,
+        left: 485,
+        right: WIDTH - 90,
+        height: 22,
+        dir: 1,
+        speed: 90,
+        items: [540, 710],
+      },
+    ];
+  }
+
+  return [
+    {
+      y: HEIGHT - 52,
+      left: 110,
+      right: WIDTH - 110,
+      height: 22,
+      dir: 1,
+      speed: 75,
+      items: [150, 340, 530, 700],
+    },
+    {
+      y: HEIGHT - 26,
+      left: 110,
+      right: WIDTH - 110,
+      height: 22,
+      dir: -1,
+      speed: 115,
+      items: [210, 420, 630],
+    },
+  ];
+}
+
 function buildPlatformsForLevel(level) {
+  if (level.splitConveyors) {
+    return [
+      {
+        x: 250,
+        y: 478,
+        width: 110,
+        height: 16,
+        minX: 115,
+        maxX: 395,
+        targetBpm: level.bpm - 12,
+        phaseOffset: 0,
+        synced: false,
+      },
+      {
+        x: 650,
+        y: 478,
+        width: 110,
+        height: 16,
+        minX: 505,
+        maxX: 785,
+        targetBpm: level.bpm + 14,
+        phaseOffset: Math.PI * 0.5,
+        synced: false,
+      },
+    ];
+  }
+
   if (level.platformCount === 2) {
     return [
       {
@@ -231,6 +322,7 @@ function startGame() {
   state.energy = state.maxEnergy;
   state.ballast.pos = isTutorial ? 0.25 : 0.5;
   state.platforms = buildPlatformsForLevel(state.selectedLevel);
+  state.conveyors = buildConveyorsForLevel(state.selectedLevel);
   state.lastBeatIndex = Math.floor(state.beatTotal);
 
   for (const c of state.cannons) {
