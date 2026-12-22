@@ -8,6 +8,10 @@ const HEIGHT = canvas.height;
 const mainMenu = document.getElementById("mainMenu");
 const instructionsScreen = document.getElementById("instructionsScreen");
 const levelsScreen = document.getElementById("levelsScreen");
+const pauseScreen = document.getElementById("pauseScreen");
+const victoryScreen = document.getElementById("victoryScreen");
+const victorySummary = document.getElementById("victorySummary");
+const nextLevelBtn = document.getElementById("nextLevelBtn");
 const gameOverScreen = document.getElementById("gameOverScreen");
 const gameOverSummary = document.getElementById("gameOverSummary");
 const inGameMenuBtn = document.getElementById("inGameMenuBtn");
@@ -61,6 +65,8 @@ const state = {
   time: 0,
   score: 0,
   activationCount: 0,
+  syncProgress: 0,
+  syncGoal: 5,
   syncCountdown: 10,
   maxCountdown: 10,
   energy: 100,
@@ -200,8 +206,20 @@ function setScreen(screenName) {
   mainMenu.classList.toggle("active", screenName === "menu");
   instructionsScreen.classList.toggle("active", screenName === "instructions");
   levelsScreen.classList.toggle("active", screenName === "levels");
+  pauseScreen.classList.toggle("active", screenName === "paused");
+  victoryScreen.classList.toggle("active", screenName === "victory");
   gameOverScreen.classList.toggle("active", screenName === "gameover");
   inGameMenuBtn.classList.toggle("hidden", screenName !== "playing");
+}
+
+function triggerVictory() {
+  victorySummary.textContent = `${state.selectedLevel.name} Cleared! Final Score: ${state.score}`;
+  const currentIdx = LEVELS.findIndex((l) => l.id === state.selectedLevel.id);
+  nextLevelBtn.style.display = currentIdx >= 0 && currentIdx < LEVELS.length - 1 ? "block" : "none";
+  playTone(523, 0.12, "triangle", 0.12);
+  setTimeout(() => playTone(659, 0.12, "triangle", 0.12), 110);
+  setTimeout(() => playTone(784, 0.25, "triangle", 0.14), 220);
+  setScreen("victory");
 }
 
 function triggerGameOver() {
@@ -368,6 +386,8 @@ function startGame() {
   const isFinal = state.selectedLevel.id === "galleons-heart";
   state.score = 0;
   state.activationCount = 0;
+  state.syncProgress = 0;
+  state.syncGoal = isFinal ? 7 : 5;
   state.maxCountdown = isFinal ? 6.0 : state.selectedLevel.id === "cannon-chamber" ? 7.5 : 10;
   state.syncCountdown = state.maxCountdown;
   state.energy = isFinal ? 75 : state.maxEnergy;
@@ -449,6 +469,41 @@ document.getElementById("levelsBackBtn").addEventListener("click", () => {
 
 inGameMenuBtn.addEventListener("click", () => {
   playTone(420, 0.08, "triangle", 0.1);
+  setScreen("paused");
+});
+
+document.getElementById("resumeBtn").addEventListener("click", () => {
+  playTone(580, 0.08, "triangle", 0.1);
+  setScreen("playing");
+});
+
+document.getElementById("restartBtn").addEventListener("click", () => {
+  playTone(620, 0.1, "triangle", 0.12);
+  startGame();
+});
+
+document.getElementById("pauseMenuBtn").addEventListener("click", () => {
+  playTone(420, 0.08, "triangle", 0.1);
+  setScreen("menu");
+});
+
+nextLevelBtn.addEventListener("click", () => {
+  const idx = LEVELS.findIndex((l) => l.id === state.selectedLevel.id);
+  if (idx >= 0 && idx < LEVELS.length - 1) {
+    state.selectedLevel = LEVELS[idx + 1];
+    selectedLevelLabel.textContent = `Selected: ${state.selectedLevel.name} (${state.selectedLevel.bpm} BPM)`;
+    playTone(620, 0.1, "triangle", 0.12);
+    startGame();
+  }
+});
+
+document.getElementById("victoryReplayBtn").addEventListener("click", () => {
+  playTone(620, 0.1, "triangle", 0.12);
+  startGame();
+});
+
+document.getElementById("victoryMenuBtn").addEventListener("click", () => {
+  playTone(420, 0.08, "triangle", 0.1);
   setScreen("menu");
 });
 
@@ -509,6 +564,11 @@ function triggerBeatInput() {
 
   // Change target tempo(s) after each successful synchronization
   if (dist < 0.26 && anySynced) {
+    state.syncProgress += 1;
+    if (state.syncProgress >= state.syncGoal) {
+      triggerVictory();
+      return;
+    }
     state.metronomes.forEach((m, idx) => {
       if (m.synced) {
         shiftPlatformTempo(m);
@@ -537,6 +597,14 @@ const keys = new Set();
 
 window.addEventListener("keydown", (e) => {
   keys.add(e.code);
+  if ((e.code === "Escape" || e.code === "KeyP") && state.screen === "playing") {
+    setScreen("paused");
+    return;
+  }
+  if ((e.code === "Escape" || e.code === "KeyP") && state.screen === "paused") {
+    setScreen("playing");
+    return;
+  }
   if (e.code === "Escape" && state.screen !== "menu") {
     setScreen("menu");
     return;
@@ -987,12 +1055,22 @@ function drawHUD() {
   ctx.textAlign = "center";
   ctx.fillText("GALLEON METRONOME", WIDTH / 2, 48);
 
-  ctx.font = "16px Georgia, serif";
+  const m0 = state.metronomes[0];
+  const m1 = state.metronomes[1];
+  ctx.font = "15px Georgia, serif";
   ctx.fillStyle = "#94b8c7";
   ctx.fillText(
-    `${state.selectedLevel.name.toUpperCase()}  |  SCORE: ${state.score}`,
+    `${state.selectedLevel.name.toUpperCase()}  |  SCORE: ${state.score}  |  SYNC: ${state.syncProgress}/${state.syncGoal}`,
     WIDTH / 2,
-    78
+    74
+  );
+
+  ctx.font = "13px Georgia, serif";
+  ctx.fillStyle = "#d8c89e";
+  ctx.fillText(
+    `L: ${m0.bpm}/${m0.targetBpm} BPM   •   R: ${m1.bpm}/${m1.targetBpm} BPM`,
+    WIDTH / 2,
+    95
   );
 
   // Ballast Energy Bar (top-left)

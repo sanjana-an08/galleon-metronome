@@ -46,6 +46,29 @@
         <button id="levelsBackBtn" class="pirate-btn">Back to Menu</button>
       </section>
 
+      <!-- Pause Screen -->
+      <section id="pauseScreen" class="overlay" aria-label="Paused">
+        <h2 class="panel-title">Paused</h2>
+        <div class="menu-buttons">
+          <button id="resumeBtn" class="pirate-btn primary">Resume</button>
+          <button id="restartBtn" class="pirate-btn">Restart</button>
+          <button id="pauseMenuBtn" class="pirate-btn">Main Menu</button>
+        </div>
+      </section>
+
+      <!-- Victory Screen -->
+      <section id="victoryScreen" class="overlay" aria-label="Victory">
+        <h2 class="panel-title">Stage Synchronized!</h2>
+        <div class="panel-card" style="text-align: center;">
+          <p id="victorySummary">Final Score: 0</p>
+        </div>
+        <div class="menu-buttons">
+          <button id="nextLevelBtn" class="pirate-btn primary">Next Level</button>
+          <button id="victoryReplayBtn" class="pirate-btn">Play Again</button>
+          <button id="victoryMenuBtn" class="pirate-btn">Main Menu</button>
+        </div>
+      </section>
+
       <!-- Game Over Screen -->
       <section id="gameOverScreen" class="overlay" aria-label="Game Over">
         <h2 class="panel-title">Ballast Depleted</h2>
@@ -58,8 +81,8 @@
         </div>
       </section>
 
-      <!-- In-Game Top-Right Menu Button -->
-      <button id="inGameMenuBtn" class="hud-btn hidden">Menu</button>
+      <!-- In-Game Top-Right Pause Button -->
+      <button id="inGameMenuBtn" class="hud-btn hidden">Pause</button>
     </div>
   </main>
   <script src="game.js"></script>
