@@ -58,11 +58,6 @@ const state = {
   soundEnabled: true,
   selectedLevel: LEVELS[0],
   time: 0,
-  bpm: LEVELS[0].bpm,
-  beatTotal: 0,
-  beatPhase: 0,
-  lastBeatIndex: -1,
-  beatPulse: 0,
   score: 0,
   activationCount: 0,
   syncCountdown: 10,
@@ -72,6 +67,40 @@ const state = {
   feedbackText: "PRESS SPACE OR CLICK ON THE BEAT",
   feedbackAlpha: 0.9,
   feedbackColor: "#d8c89e",
+  metronomes: [
+    {
+      id: 0,
+      label: "LEFT",
+      pos: 0.5,
+      dragging: false,
+      trackLeft: 80,
+      trackRight: 400,
+      trackY: 395,
+      bpm: 72,
+      targetBpm: 72,
+      beatTotal: 0,
+      beatPhase: 0,
+      lastBeatIndex: -1,
+      beatPulse: 0,
+      synced: false,
+    },
+    {
+      id: 1,
+      label: "RIGHT",
+      pos: 0.5,
+      dragging: false,
+      trackLeft: 500,
+      trackRight: 820,
+      trackY: 395,
+      bpm: 72,
+      targetBpm: 72,
+      beatTotal: 0,
+      beatPhase: 0,
+      lastBeatIndex: -1,
+      beatPulse: 0,
+      synced: false,
+    },
+  ],
   player: {
     x: WIDTH / 2,
     y: HEIGHT - 72,
@@ -335,17 +364,25 @@ function buildCannonsForLevel(level) {
 function startGame() {
   ensureAudio();
   const isTutorial = Boolean(state.selectedLevel.tutorial);
-  state.bpm = state.selectedLevel.bpm;
   state.score = 0;
   state.activationCount = 0;
   state.maxCountdown = state.selectedLevel.id === "cannon-chamber" ? 7.5 : 10;
   state.syncCountdown = state.maxCountdown;
   state.energy = state.maxEnergy;
-  state.ballast.pos = isTutorial ? 0.25 : 0.5;
   state.platforms = buildPlatformsForLevel(state.selectedLevel);
   state.conveyors = buildConveyorsForLevel(state.selectedLevel);
   state.cannons = buildCannonsForLevel(state.selectedLevel);
-  state.lastBeatIndex = Math.floor(state.beatTotal);
+
+  const baseBpm = state.selectedLevel.bpm;
+  state.metronomes[0].pos = isTutorial ? 0.25 : 0.5;
+  state.metronomes[0].bpm = baseBpm;
+  state.metronomes[0].targetBpm = state.platforms[0].targetBpm;
+  state.metronomes[0].lastBeatIndex = Math.floor(state.metronomes[0].beatTotal);
+
+  state.metronomes[1].pos = 0.5;
+  state.metronomes[1].bpm = baseBpm;
+  state.metronomes[1].targetBpm = state.platforms[1] ? state.platforms[1].targetBpm : baseBpm;
+  state.metronomes[1].lastBeatIndex = Math.floor(state.metronomes[1].beatTotal);
 
   state.feedbackText = isTutorial
     ? "TUTORIAL: Slide ballast (Drag or Q/E) to match 72 BPM!"
@@ -437,8 +474,10 @@ function shiftPlatformTempo(plat) {
 function triggerBeatInput() {
   if (state.screen !== "playing") return;
 
-  const anySynced = state.platforms.some((p) => p.synced);
-  const dist = Math.min(state.beatPhase, 1 - state.beatPhase);
+  const anySynced = state.metronomes.some((m) => m.synced);
+  const dist = Math.min(
+    ...state.metronomes.map((m) => Math.min(m.beatPhase, 1 - m.beatPhase))
+  );
   const syncBonus = anySynced ? 1.5 : 1;
   if (dist < 0.14) {
     state.score += Math.round(100 * syncBonus);
@@ -446,7 +485,7 @@ function triggerBeatInput() {
     state.activationCount += 1;
     state.feedbackText = anySynced ? "SYNCED PERFECT!" : "PERFECT!";
     state.feedbackColor = "#5eead4";
-    state.beatPulse = 1;
+    for (const m of state.metronomes) m.beatPulse = 1;
     playTone(880, 0.12, "sine", 0.14);
   } else if (dist < 0.26) {
     state.score += Math.round(50 * syncBonus);
@@ -454,7 +493,7 @@ function triggerBeatInput() {
     state.activationCount += 1;
     state.feedbackText = "GOOD";
     state.feedbackColor = "#facc15";
-    state.beatPulse = 0.65;
+    for (const m of state.metronomes) m.beatPulse = 0.65;
     playTone(660, 0.1, "sine", 0.11);
   } else {
     state.energy = Math.max(0, state.energy - 15);
@@ -468,11 +507,14 @@ function triggerBeatInput() {
 
   // Change target tempo(s) after each successful synchronization
   if (dist < 0.26 && anySynced) {
-    for (const plat of state.platforms) {
-      if (plat.synced) {
-        shiftPlatformTempo(plat);
+    state.metronomes.forEach((m, idx) => {
+      if (m.synced) {
+        shiftPlatformTempo(m);
+        if (state.platforms[idx]) {
+          state.platforms[idx].targetBpm = m.targetBpm;
+        }
       }
-    }
+    });
     state.syncCountdown = state.maxCountdown;
   }
 
@@ -519,65 +561,76 @@ function getCanvasPoint(e) {
   };
 }
 
-function setBallastFromX(x) {
-  const b = state.ballast;
-  b.pos = Math.max(0, Math.min(1, (x - b.trackLeft) / (b.trackRight - b.trackLeft)));
+function setBallastFromX(m, x) {
+  m.pos = Math.max(0, Math.min(1, (x - m.trackLeft) / (m.trackRight - m.trackLeft)));
 }
 
 canvas.addEventListener("pointerdown", (e) => {
   if (state.screen === "playing") {
     const pt = getCanvasPoint(e);
-    const b = state.ballast;
-    const weightX = b.trackLeft + b.pos * (b.trackRight - b.trackLeft);
-    const nearTrack =
-      pt.x >= b.trackLeft - 24 &&
-      pt.x <= b.trackRight + 24 &&
-      Math.abs(pt.y - b.trackY) <= 32;
-    const nearWeight = Math.hypot(pt.x - weightX, pt.y - b.trackY) <= 32;
+    for (const m of state.metronomes) {
+      const weightX = m.trackLeft + m.pos * (m.trackRight - m.trackLeft);
+      const nearTrack =
+        pt.x >= m.trackLeft - 20 &&
+        pt.x <= m.trackRight + 20 &&
+        Math.abs(pt.y - m.trackY) <= 32;
+      const nearWeight = Math.hypot(pt.x - weightX, pt.y - m.trackY) <= 32;
 
-    if (nearTrack || nearWeight) {
-      b.dragging = true;
-      setBallastFromX(pt.x);
-      return;
+      if (nearTrack || nearWeight) {
+        m.dragging = true;
+        setBallastFromX(m, pt.x);
+        return;
+      }
     }
   }
   triggerBeatInput();
 });
 
 window.addEventListener("pointermove", (e) => {
-  if (!state.ballast.dragging || state.screen !== "playing") return;
+  if (state.screen !== "playing") return;
   const pt = getCanvasPoint(e);
-  setBallastFromX(pt.x);
+  for (const m of state.metronomes) {
+    if (m.dragging) {
+      setBallastFromX(m, pt.x);
+    }
+  }
 });
 
 window.addEventListener("pointerup", () => {
-  state.ballast.dragging = false;
+  for (const m of state.metronomes) {
+    m.dragging = false;
+  }
 });
 
 function update(dt) {
   state.time += dt;
 
-  if (state.screen === "playing") {
-    const baseBpm = state.selectedLevel.bpm;
-    const offsetBpm = Math.round((state.ballast.pos - 0.5) * 60);
-    state.bpm = Math.max(40, Math.min(180, baseBpm + offsetBpm));
-  }
-
-  // Continuous beat progression (smooth even when BPM changes)
-  const beatsPerSecond = state.bpm / 60;
-  state.beatTotal += dt * beatsPerSecond;
-  const currentBeatIndex = Math.floor(state.beatTotal);
-  state.beatPhase = state.beatTotal - currentBeatIndex;
-
-  if (currentBeatIndex !== state.lastBeatIndex) {
-    state.lastBeatIndex = currentBeatIndex;
-    state.beatPulse = 0.85;
+  const baseBpm = state.selectedLevel.bpm;
+  for (const m of state.metronomes) {
     if (state.screen === "playing") {
-      playTone(340, 0.05, "triangle", 0.07);
+      const offsetBpm = Math.round((m.pos - 0.5) * 60);
+      m.bpm = Math.max(40, Math.min(180, baseBpm + offsetBpm));
+    } else {
+      m.bpm = baseBpm;
     }
+
+    const beatsPerSecond = m.bpm / 60;
+    m.beatTotal += dt * beatsPerSecond;
+    const currentBeatIndex = Math.floor(m.beatTotal);
+    m.beatPhase = m.beatTotal - currentBeatIndex;
+
+    if (currentBeatIndex !== m.lastBeatIndex) {
+      m.lastBeatIndex = currentBeatIndex;
+      m.beatPulse = 0.85;
+      if (state.screen === "playing" && m.id === 0) {
+        playTone(340, 0.05, "triangle", 0.07);
+      }
+    }
+
+    m.beatPulse = Math.max(0, m.beatPulse - dt * 2.4);
+    m.synced = Math.abs(m.bpm - m.targetBpm) <= 2;
   }
 
-  state.beatPulse = Math.max(0, state.beatPulse - dt * 2.4);
   state.feedbackAlpha = Math.max(0.35, state.feedbackAlpha - dt * 0.7);
 
   if (state.screen === "playing") {
@@ -591,9 +644,12 @@ function update(dt) {
     state.syncCountdown -= dt;
     if (state.syncCountdown <= 0) {
       state.syncCountdown = state.maxCountdown;
-      for (const plat of state.platforms) {
-        shiftPlatformTempo(plat);
-      }
+      state.metronomes.forEach((m, idx) => {
+        shiftPlatformTempo(m);
+        if (state.platforms[idx]) {
+          state.platforms[idx].targetBpm = m.targetBpm;
+        }
+      });
       state.energy = Math.max(0, state.energy - 10);
       state.feedbackText = "TIME UP! TARGET TEMPO SHIFTED (-10 ENERGY)";
       state.feedbackColor = "#facc15";
@@ -603,8 +659,8 @@ function update(dt) {
         return;
       }
     }
-    // Drain energy slowly when no platform is in tempo sync
-    if (!state.platforms.some((p) => p.synced)) {
+    // Drain energy slowly when no metronome is in tempo sync
+    if (!state.metronomes.some((m) => m.synced)) {
       state.energy = Math.max(0, state.energy - 3.5 * dt);
       if (state.energy <= 0) {
         triggerGameOver();
@@ -835,12 +891,12 @@ function drawSunkenGalleon() {
 }
 
 function drawMetronome() {
+  const m0 = state.metronomes[0];
   const pivotX = WIDTH / 2;
   const pivotY = 140;
   const armLength = 250;
 
-  const beatsPerSecond = state.bpm / 60;
-  const swingAngle = Math.sin(state.time * beatsPerSecond * Math.PI) * 0.55;
+  const swingAngle = Math.sin(m0.beatTotal * Math.PI) * 0.55;
 
   ctx.save();
   ctx.translate(pivotX, pivotY);
@@ -853,10 +909,10 @@ function drawMetronome() {
   ctx.stroke();
 
   // Beat pulse ring
-  if (state.beatPulse > 0) {
+  if (m0.beatPulse > 0) {
     ctx.beginPath();
-    ctx.arc(0, 0, 32 + (1 - state.beatPulse) * 45, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(94, 234, 212, ${state.beatPulse * 0.55})`;
+    ctx.arc(0, 0, 32 + (1 - m0.beatPulse) * 45, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(94, 234, 212, ${m0.beatPulse * 0.55})`;
     ctx.lineWidth = 3;
     ctx.stroke();
   }
@@ -932,7 +988,7 @@ function drawHUD() {
   ctx.font = "16px Georgia, serif";
   ctx.fillStyle = "#94b8c7";
   ctx.fillText(
-    `${state.selectedLevel.name.toUpperCase()}  |  SCORE: ${state.score}  |  ${state.bpm} BPM`,
+    `${state.selectedLevel.name.toUpperCase()}  |  SCORE: ${state.score}`,
     WIDTH / 2,
     78
   );
@@ -1005,10 +1061,11 @@ function drawMovingPlatform() {
 
     // Visual synchronization effect when current tempo matches this platform's target tempo
     if (plat.synced) {
-      const glowAlpha = 0.28 + state.beatPulse * 0.35;
+      const m = state.metronomes[0];
+      const glowAlpha = 0.28 + m.beatPulse * 0.35;
       ctx.shadowColor = `rgba(94, 234, 212, ${glowAlpha})`;
       ctx.shadowBlur = 22;
-      ctx.strokeStyle = `rgba(94, 234, 212, ${0.55 + state.beatPulse * 0.45})`;
+      ctx.strokeStyle = `rgba(94, 234, 212, ${0.55 + m.beatPulse * 0.45})`;
       ctx.lineWidth = 3;
       ctx.strokeRect(left - 4, top - 4, plat.width + 8, plat.height + 8);
     }
@@ -1276,133 +1333,139 @@ function updatePlayer(dt) {
 }
 
 function updateBallast(dt) {
-  const b = state.ballast;
-  if (b.dragging) return;
+  const m0 = state.metronomes[0];
+  if (!m0.dragging) {
+    let dir0 = 0;
+    if (keys.has("KeyQ")) dir0 -= 1;
+    if (keys.has("KeyE")) dir0 += 1;
+    if (dir0 !== 0) {
+      m0.pos = Math.max(0, Math.min(1, m0.pos + dir0 * 0.55 * dt));
+    }
+  }
 
-  let dir = 0;
-  if (keys.has("KeyQ") || keys.has("BracketLeft") || keys.has("KeyJ")) dir -= 1;
-  if (keys.has("KeyE") || keys.has("BracketRight") || keys.has("KeyL")) dir += 1;
-
-  if (dir !== 0) {
-    b.pos = Math.max(0, Math.min(1, b.pos + dir * 0.55 * dt));
+  const m1 = state.metronomes[1];
+  if (!m1.dragging) {
+    let dir1 = 0;
+    if (keys.has("KeyJ") || keys.has("BracketLeft")) dir1 -= 1;
+    if (keys.has("KeyL") || keys.has("BracketRight")) dir1 += 1;
+    if (dir1 !== 0) {
+      m1.pos = Math.max(0, Math.min(1, m1.pos + dir1 * 0.55 * dt));
+    }
   }
 }
 
 function drawRiggingTrack() {
   if (state.screen !== "playing") return;
 
-  const b = state.ballast;
-  const { trackLeft, trackRight, trackY } = b;
-  const trackWidth = trackRight - trackLeft;
-  const weightX = trackLeft + b.pos * trackWidth;
-  const percent = Math.round(b.pos * 100);
+  for (const m of state.metronomes) {
+    const { trackLeft, trackRight, trackY } = m;
+    const trackWidth = trackRight - trackLeft;
+    const weightX = trackLeft + m.pos * trackWidth;
+    const centerX = (trackLeft + trackRight) / 2;
+    const percent = Math.round(m.pos * 100);
 
-  ctx.save();
+    ctx.save();
 
-  // Rigging rope / rail
-  ctx.strokeStyle = "#6b5332";
-  ctx.lineWidth = 6;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(trackLeft, trackY);
-  ctx.lineTo(trackRight, trackY);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#a68550";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(trackLeft, trackY - 1);
-  ctx.lineTo(trackRight, trackY - 1);
-  ctx.stroke();
-
-  // Tick marks along the track
-  ctx.strokeStyle = "rgba(216, 200, 158, 0.45)";
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i <= 10; i++) {
-    const tx = trackLeft + (trackWidth * i) / 10;
-    const tickH = i === 5 ? 10 : 6;
+    // Rigging rope / rail
+    ctx.strokeStyle = "#6b5332";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(tx, trackY - tickH);
-    ctx.lineTo(tx, trackY + tickH);
+    ctx.moveTo(trackLeft, trackY);
+    ctx.lineTo(trackRight, trackY);
     ctx.stroke();
-  }
 
-  // End brackets
-  for (const ex of [trackLeft, trackRight]) {
-    ctx.fillStyle = "#3f3322";
-    ctx.strokeStyle = "#b08d57";
+    ctx.strokeStyle = "#a68550";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(ex, trackY, 7, 0, Math.PI * 2);
+    ctx.moveTo(trackLeft, trackY - 1);
+    ctx.lineTo(trackRight, trackY - 1);
+    ctx.stroke();
+
+    // Tick marks along the track
+    ctx.strokeStyle = "rgba(216, 200, 158, 0.45)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= 8; i++) {
+      const tx = trackLeft + (trackWidth * i) / 8;
+      const tickH = i === 4 ? 10 : 6;
+      ctx.beginPath();
+      ctx.moveTo(tx, trackY - tickH);
+      ctx.lineTo(tx, trackY + tickH);
+      ctx.stroke();
+    }
+
+    // End brackets
+    for (const ex of [trackLeft, trackRight]) {
+      ctx.fillStyle = "#3f3322";
+      ctx.strokeStyle = "#b08d57";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ex, trackY, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Independent pendulum hanging from this ballast carriage
+    const swingAngle = Math.sin(m.beatTotal * Math.PI) * (0.35 + m.pos * 0.25);
+    const pendulumLen = 68;
+
+    ctx.save();
+    ctx.translate(weightX, trackY);
+    ctx.rotate(swingAngle);
+
+    ctx.strokeStyle = "#b08d57";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, pendulumLen);
+    ctx.stroke();
+
+    ctx.fillStyle = m.synced ? "#5eead4" : "#c9a461";
+    ctx.strokeStyle = "#3f2e18";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, pendulumLen, 9, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+
+    // Ballast carriage on the rail
+    ctx.fillStyle = m.dragging ? "#5eead4" : m.synced ? "#99f6e4" : "#c9a461";
+    ctx.strokeStyle = "#3f2e18";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(weightX, trackY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#2b2114";
+    ctx.beginPath();
+    ctx.arc(weightX, trackY, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Position & Tempo indicator for this mechanism
+    ctx.fillStyle = "#e6cfa0";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${m.label}: ${percent}%`, weightX, trackY - 20);
+
+    const pulseRadius = 4 + m.beatPulse * 3.5;
+    ctx.fillStyle = m.synced ? "#5eead4" : m.beatPulse > 0.35 ? "#facc15" : "#6b5332";
+    ctx.beginPath();
+    ctx.arc(centerX - 86, trackY + 24, pulseRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = m.synced ? "#5eead4" : "#e6cfa0";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.fillText(`${m.bpm} / ${m.targetBpm} BPM`, centerX + 8, trackY + 28);
+
+    ctx.fillStyle = "#94b8c7";
+    ctx.font = "11px Georgia, serif";
+    ctx.fillText(m.id === 0 ? "Drag or Q / E" : "Drag or J / L", centerX, trackY + 44);
+
+    ctx.restore();
   }
-
-  // Moveable pendulum ballast weight
-  const swingAngle = Math.sin(state.beatTotal * Math.PI) * (0.35 + b.pos * 0.25);
-  const pendulumLen = 82;
-
-  ctx.save();
-  ctx.translate(weightX, trackY);
-  ctx.rotate(swingAngle);
-
-  // Pendulum arm hanging from ballast
-  ctx.strokeStyle = "#b08d57";
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, pendulumLen);
-  ctx.stroke();
-
-  // Pendulum bob
-  ctx.fillStyle = state.beatPulse > 0.4 ? "#5eead4" : "#c9a461";
-  ctx.strokeStyle = "#3f2e18";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(0, pendulumLen, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-
-  // Ballast carriage on the rail
-  ctx.fillStyle = b.dragging ? "#5eead4" : "#c9a461";
-  ctx.strokeStyle = "#3f2e18";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(weightX, trackY, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Inner brass core
-  ctx.fillStyle = "#2b2114";
-  ctx.beginPath();
-  ctx.arc(weightX, trackY, 5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Current position & visible tempo indicator
-  ctx.fillStyle = "#e6cfa0";
-  ctx.font = "bold 13px Georgia, serif";
-  ctx.textAlign = "center";
-  ctx.fillText(`BALLAST: ${percent}%`, weightX, trackY - 22);
-
-  // Tempo indicator badge with pulsing beat dot
-  const pulseRadius = 5 + state.beatPulse * 4;
-  ctx.fillStyle = state.beatPulse > 0.35 ? "#5eead4" : "#6b5332";
-  ctx.beginPath();
-  ctx.arc(WIDTH / 2 - 72, trackY + 26, pulseRadius, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#e6cfa0";
-  ctx.font = "bold 14px Georgia, serif";
-  ctx.fillText(
-    `TEMPO: ${state.bpm} BPM   |   TARGET: ${state.selectedLevel.bpm} BPM`,
-    WIDTH / 2 + 12,
-    trackY + 31
-  );
-
-  ctx.fillStyle = "#94b8c7";
-  ctx.font = "12px Georgia, serif";
-  ctx.fillText("Drag weight or press Q / E to adjust tempo", WIDTH / 2, trackY + 50);
+}
 
   // Reversal warning banner above conveyor lanes
   if (reversalImminent) {
