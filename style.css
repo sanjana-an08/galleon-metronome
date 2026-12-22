@@ -191,6 +191,37 @@ body {
   color: #8ab4c4;
 }
 
+.level-card .lvl-desc {
+  display: block;
+  font-size: 0.78rem;
+  color: #b8cdd6;
+  margin: 4px 0 8px;
+}
+
+.level-card.locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.level-play-btn {
+  padding: 5px 12px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: bold;
+  color: #fff3d6;
+  background: linear-gradient(180deg, #8b6838 0%, #5c4220 100%);
+  border: 1px solid #d4b170;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.level-play-btn:disabled {
+  background: #1b2a33;
+  border-color: #3a4d59;
+  color: #6b7d87;
+  cursor: not-allowed;
+}
+
 .hud-btn {
   position: absolute;
   top: 14px;

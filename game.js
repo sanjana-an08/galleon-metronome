@@ -20,11 +20,76 @@ const levelList = document.getElementById("levelList");
 const soundBtn = document.getElementById("soundBtn");
 
 const LEVELS = [
-  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true, platformCount: 1, platformSpeedMult: 1.0, splitConveyors: false, cannonCount: 2 },
-  { id: "moving-cargo", name: "The Moving Cargo", bpm: 92, difficulty: "Normal", tutorial: false, platformCount: 2, platformSpeedMult: 1.25, splitConveyors: false, cannonCount: 2 },
-  { id: "split-current", name: "Split Current", bpm: 108, difficulty: "Hard", tutorial: false, platformCount: 2, platformSpeedMult: 1.35, splitConveyors: true, cannonCount: 2 },
-  { id: "cannon-chamber", name: "Cannon Chamber", bpm: 132, difficulty: "Master", tutorial: false, platformCount: 2, platformSpeedMult: 1.65, splitConveyors: false, cannonCount: 4 },
-  { id: "galleons-heart", name: "The Galleon's Heart", bpm: 140, difficulty: "Final", tutorial: false, platformCount: 2, platformSpeedMult: 1.75, splitConveyors: true, cannonCount: 4 },
+  {
+    id: "forgotten-deck",
+    num: 1,
+    name: "The Forgotten Deck",
+    desc: "One ballast, one platform, basic tempo sync.",
+    bpm: 72,
+    difficulty: "Beginner",
+    tutorial: true,
+    metronomeCount: 1,
+    platformCount: 1,
+    platformSpeedMult: 1.0,
+    splitConveyors: false,
+    cannonCount: 2,
+  },
+  {
+    id: "moving-cargo",
+    num: 2,
+    name: "The Moving Cargo",
+    desc: "Two moving platforms & rolling cannon ballast.",
+    bpm: 92,
+    difficulty: "Normal",
+    tutorial: false,
+    metronomeCount: 1,
+    platformCount: 2,
+    platformSpeedMult: 1.25,
+    splitConveyors: false,
+    cannonCount: 2,
+  },
+  {
+    id: "split-current",
+    num: 3,
+    name: "Split Current",
+    desc: "Two conveyor lanes & every-3rd-beat reversal.",
+    bpm: 108,
+    difficulty: "Hard",
+    tutorial: false,
+    metronomeCount: 1,
+    platformCount: 2,
+    platformSpeedMult: 1.35,
+    splitConveyors: true,
+    cannonCount: 2,
+  },
+  {
+    id: "cannon-chamber",
+    num: 4,
+    name: "Cannon Chamber",
+    desc: "Multiple cannons, faster conveyors & tight energy.",
+    bpm: 132,
+    difficulty: "Master",
+    tutorial: false,
+    metronomeCount: 1,
+    platformCount: 2,
+    platformSpeedMult: 1.65,
+    splitConveyors: false,
+    cannonCount: 4,
+  },
+  {
+    id: "galleons-heart",
+    num: 5,
+    name: "The Galleon's Heart",
+    desc: "Dual metronomes, split lanes & rapid tempo shifts.",
+    bpm: 140,
+    difficulty: "Final",
+    tutorial: false,
+    metronomeCount: 2,
+    platformCount: 2,
+    platformSpeedMult: 1.75,
+    splitConveyors: true,
+    cannonCount: 4,
+  },
 ];
 
 // Web Audio API synthesizer for metronome & feedback sounds
@@ -61,6 +126,7 @@ function playTone(freq, duration, type = "sine", volume = 0.12) {
 const state = {
   screen: "menu", // "menu" | "instructions" | "levels" | "playing"
   soundEnabled: true,
+  unlockedCount: 1,
   selectedLevel: LEVELS[0],
   time: 0,
   score: 0,
@@ -218,6 +284,9 @@ function setScreen(screenName) {
 function triggerVictory() {
   victorySummary.textContent = `${state.selectedLevel.name} Cleared! Final Score: ${state.score}`;
   const currentIdx = LEVELS.findIndex((l) => l.id === state.selectedLevel.id);
+  if (currentIdx >= 0 && currentIdx + 2 > state.unlockedCount) {
+    state.unlockedCount = Math.min(LEVELS.length, currentIdx + 2);
+  }
   nextLevelBtn.style.display = currentIdx >= 0 && currentIdx < LEVELS.length - 1 ? "block" : "none";
   playTone(523, 0.12, "triangle", 0.12);
   setTimeout(() => playTone(659, 0.12, "triangle", 0.12), 110);
@@ -424,22 +493,37 @@ function startGame() {
 
 function renderLevelCards() {
   levelList.innerHTML = "";
-  for (const lvl of LEVELS) {
-    const btn = document.createElement("button");
-    btn.className = "level-card" + (lvl.id === state.selectedLevel.id ? " selected" : "");
-    btn.innerHTML = `
-      <span class="lvl-name">${lvl.name}</span>
+  LEVELS.forEach((lvl, idx) => {
+    const unlocked = idx < state.unlockedCount;
+    const card = document.createElement("div");
+    card.className =
+      "level-card" +
+      (lvl.id === state.selectedLevel.id ? " selected" : "") +
+      (!unlocked ? " locked" : "");
+    card.innerHTML = `
+      <span class="lvl-name">Level ${lvl.num}: ${lvl.name}</span>
       <span class="lvl-meta">${lvl.bpm} BPM &bull; ${lvl.difficulty}</span>
+      <span class="lvl-desc">${lvl.desc}</span>
+      <button class="level-play-btn" ${unlocked ? "" : "disabled"}>${unlocked ? "Play" : "Locked"}</button>
     `;
-    btn.addEventListener("click", () => {
-      state.selectedLevel = lvl;
-      state.bpm = lvl.bpm;
-      selectedLevelLabel.textContent = `Selected: ${lvl.name} (${lvl.bpm} BPM)`;
-      playTone(520, 0.08, "triangle", 0.1);
-      renderLevelCards();
-    });
-    levelList.appendChild(btn);
-  }
+    const playBtn = card.querySelector(".level-play-btn");
+    if (unlocked) {
+      card.addEventListener("click", () => {
+        state.selectedLevel = lvl;
+        selectedLevelLabel.textContent = `Selected: ${lvl.name} (${lvl.bpm} BPM)`;
+        playTone(520, 0.08, "triangle", 0.1);
+        renderLevelCards();
+      });
+      playBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.selectedLevel = lvl;
+        selectedLevelLabel.textContent = `Selected: ${lvl.name} (${lvl.bpm} BPM)`;
+        playTone(620, 0.1, "triangle", 0.12);
+        startGame();
+      });
+    }
+    levelList.appendChild(card);
+  });
 }
 
 // Menu button wiring
