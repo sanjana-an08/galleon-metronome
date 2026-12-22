@@ -65,6 +65,8 @@ const state = {
   beatPulse: 0,
   score: 0,
   activationCount: 0,
+  syncCountdown: 10,
+  maxCountdown: 10,
   energy: 100,
   maxEnergy: 100,
   feedbackText: "PRESS SPACE OR CLICK ON THE BEAT",
@@ -319,6 +321,7 @@ function startGame() {
   state.bpm = state.selectedLevel.bpm;
   state.score = 0;
   state.activationCount = 0;
+  state.syncCountdown = state.maxCountdown;
   state.energy = state.maxEnergy;
   state.ballast.pos = isTutorial ? 0.25 : 0.5;
   state.platforms = buildPlatformsForLevel(state.selectedLevel);
@@ -407,6 +410,17 @@ document.getElementById("gameOverMenuBtn").addEventListener("click", () => {
   setScreen("menu");
 });
 
+function shiftPlatformTempo(plat) {
+  const base = state.selectedLevel.bpm;
+  const minT = Math.max(45, base - 24);
+  const maxT = Math.min(175, base + 24);
+  // Pick a noticeably different target BPM within reachable ballast range
+  let next = plat.targetBpm + (plat.targetBpm >= base ? -14 : 16);
+  if (next < minT) next = base + 12;
+  if (next > maxT) next = base - 12;
+  plat.targetBpm = Math.round(next);
+}
+
 function triggerBeatInput() {
   if (state.screen !== "playing") return;
 
@@ -437,6 +451,16 @@ function triggerBeatInput() {
     if (state.energy <= 0) {
       triggerGameOver();
     }
+  }
+
+  // Change target tempo(s) after each successful synchronization
+  if (dist < 0.26 && anySynced) {
+    for (const plat of state.platforms) {
+      if (plat.synced) {
+        shiftPlatformTempo(plat);
+      }
+    }
+    state.syncCountdown = state.maxCountdown;
   }
 
   // Every-third-activation mechanic: reverse adjacent conveyor lanes
@@ -550,6 +574,22 @@ function update(dt) {
     updateCannons(dt);
     updateConveyors(dt);
 
+    // Countdown indicator: if timer expires before a successful sync, shift tempo & penalize
+    state.syncCountdown -= dt;
+    if (state.syncCountdown <= 0) {
+      state.syncCountdown = state.maxCountdown;
+      for (const plat of state.platforms) {
+        shiftPlatformTempo(plat);
+      }
+      state.energy = Math.max(0, state.energy - 10);
+      state.feedbackText = "TIME UP! TARGET TEMPO SHIFTED (-10 ENERGY)";
+      state.feedbackColor = "#facc15";
+      state.feedbackAlpha = 1;
+      if (state.energy <= 0) {
+        triggerGameOver();
+        return;
+      }
+    }
     // Drain energy slowly when no platform is in tempo sync
     if (!state.platforms.some((p) => p.synced)) {
       state.energy = Math.max(0, state.energy - 3.5 * dt);
@@ -898,6 +938,10 @@ function drawHUD() {
   ctx.fillStyle = "#94b8c7";
   ctx.fillText(`ACTIVATIONS: ${state.activationCount}  (${state.activationCount % 3}/3)`, barX, barY + 48);
 
+  // Countdown indicator
+  ctx.fillStyle = state.syncCountdown <= 3 ? "#f87171" : "#5eead4";
+  ctx.fillText(`SYNC TIMER: ${state.syncCountdown.toFixed(1)}s`, barX, barY + 64);
+
   ctx.fillStyle = "rgba(8, 22, 32, 0.85)";
   ctx.fillRect(barX, barY, barW, barH);
   ctx.fillStyle = pct > 0.5 ? "#5eead4" : pct > 0.25 ? "#facc15" : "#f87171";
@@ -932,7 +976,8 @@ function updatePlatform() {
 
     // Movement speed is directly driven by the metronome beatTotal (BPM) * level speed multiplier
     plat.x = center + Math.sin(state.beatTotal * Math.PI * 0.5 * speedMult + plat.phaseOffset) * amplitude;
-    plat.synced = Math.abs(state.bpm - plat.targetBpm) <= 3;
+    // Smaller synchronization tolerance (±2 BPM)
+    plat.synced = Math.abs(state.bpm - plat.targetBpm) <= 2;
   }
 }
 
