@@ -8,6 +8,8 @@ const HEIGHT = canvas.height;
 const mainMenu = document.getElementById("mainMenu");
 const instructionsScreen = document.getElementById("instructionsScreen");
 const levelsScreen = document.getElementById("levelsScreen");
+const gameOverScreen = document.getElementById("gameOverScreen");
+const gameOverSummary = document.getElementById("gameOverSummary");
 const inGameMenuBtn = document.getElementById("inGameMenuBtn");
 const selectedLevelLabel = document.getElementById("selectedLevelLabel");
 const levelList = document.getElementById("levelList");
@@ -62,6 +64,8 @@ const state = {
   lastBeatIndex: -1,
   beatPulse: 0,
   score: 0,
+  energy: 100,
+  maxEnergy: 100,
   feedbackText: "PRESS SPACE OR CLICK ON THE BEAT",
   feedbackAlpha: 0.9,
   feedbackColor: "#d8c89e",
@@ -116,14 +120,24 @@ function setScreen(screenName) {
   mainMenu.classList.toggle("active", screenName === "menu");
   instructionsScreen.classList.toggle("active", screenName === "instructions");
   levelsScreen.classList.toggle("active", screenName === "levels");
+  gameOverScreen.classList.toggle("active", screenName === "gameover");
   inGameMenuBtn.classList.toggle("hidden", screenName !== "playing");
+}
+
+function triggerGameOver() {
+  state.energy = 0;
+  gameOverSummary.textContent = `${state.selectedLevel.name} — Final Score: ${state.score}`;
+  playTone(140, 0.35, "sawtooth", 0.14);
+  setScreen("gameover");
 }
 
 function startGame() {
   ensureAudio();
   state.bpm = state.selectedLevel.bpm;
   state.score = 0;
-  state.lastBeatIndex = Math.floor(state.time * (state.bpm / 60));
+  state.energy = state.maxEnergy;
+  state.ballast.pos = 0.5;
+  state.lastBeatIndex = Math.floor(state.beatTotal);
   state.feedbackText = "PRESS SPACE OR CLICK ON THE BEAT";
   state.feedbackColor = "#d8c89e";
   state.feedbackAlpha = 0.9;
@@ -188,26 +202,43 @@ inGameMenuBtn.addEventListener("click", () => {
   setScreen("menu");
 });
 
+document.getElementById("retryBtn").addEventListener("click", () => {
+  playTone(620, 0.1, "triangle", 0.12);
+  startGame();
+});
+
+document.getElementById("gameOverMenuBtn").addEventListener("click", () => {
+  playTone(420, 0.08, "triangle", 0.1);
+  setScreen("menu");
+});
+
 function triggerBeatInput() {
   if (state.screen !== "playing") return;
 
   const dist = Math.min(state.beatPhase, 1 - state.beatPhase);
+  const syncBonus = state.platform.synced ? 1.5 : 1;
   if (dist < 0.14) {
-    state.score += 100;
-    state.feedbackText = "PERFECT!";
+    state.score += Math.round(100 * syncBonus);
+    state.energy = Math.min(state.maxEnergy, state.energy + (state.platform.synced ? 10 : 6));
+    state.feedbackText = state.platform.synced ? "SYNCED PERFECT!" : "PERFECT!";
     state.feedbackColor = "#5eead4";
     state.beatPulse = 1;
     playTone(880, 0.12, "sine", 0.14);
   } else if (dist < 0.26) {
-    state.score += 50;
+    state.score += Math.round(50 * syncBonus);
+    state.energy = Math.min(state.maxEnergy, state.energy + (state.platform.synced ? 5 : 3));
     state.feedbackText = "GOOD";
     state.feedbackColor = "#facc15";
     state.beatPulse = 0.65;
     playTone(660, 0.1, "sine", 0.11);
   } else {
-    state.feedbackText = "OFF BEAT";
+    state.energy = Math.max(0, state.energy - 15);
+    state.feedbackText = "OFF BEAT (-15 ENERGY)";
     state.feedbackColor = "#f87171";
     playTone(190, 0.12, "sawtooth", 0.08);
+    if (state.energy <= 0) {
+      triggerGameOver();
+    }
   }
   state.feedbackAlpha = 1;
 }
@@ -307,6 +338,14 @@ function update(dt) {
     updatePlayer(dt);
     updateBallast(dt);
     updatePlatform();
+
+    // Drain energy slowly when out of tempo sync
+    if (!state.platform.synced) {
+      state.energy = Math.max(0, state.energy - 3.5 * dt);
+      if (state.energy <= 0) {
+        triggerGameOver();
+      }
+    }
   }
 
   // Update bubbles
@@ -597,6 +636,28 @@ function drawHUD() {
     WIDTH / 2,
     78
   );
+
+  // Ballast Energy Bar (top-left)
+  const barX = 20;
+  const barY = 18;
+  const barW = 180;
+  const barH = 16;
+  const pct = Math.max(0, state.energy / state.maxEnergy);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#d8c89e";
+  ctx.font = "bold 12px Georgia, serif";
+  ctx.fillText(`BALLAST ENERGY: ${Math.ceil(state.energy)}%`, barX, barY + 32);
+
+  ctx.fillStyle = "rgba(8, 22, 32, 0.85)";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = pct > 0.5 ? "#5eead4" : pct > 0.25 ? "#facc15" : "#f87171";
+  ctx.fillRect(barX + 2, barY + 2, (barW - 4) * pct, barH - 4);
+  ctx.strokeStyle = "#7c6038";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  ctx.textAlign = "center";
 
   ctx.globalAlpha = state.feedbackAlpha;
   ctx.fillStyle = state.feedbackColor;
