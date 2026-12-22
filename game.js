@@ -57,6 +57,7 @@ const state = {
   selectedLevel: LEVELS[1],
   time: 0,
   bpm: LEVELS[1].bpm,
+  beatTotal: 0,
   beatPhase: 0,
   lastBeatIndex: -1,
   beatPulse: 0,
@@ -270,11 +271,17 @@ window.addEventListener("pointerup", () => {
 function update(dt) {
   state.time += dt;
 
-  // Metronome beat progression
+  if (state.screen === "playing") {
+    const baseBpm = state.selectedLevel.bpm;
+    const offsetBpm = Math.round((state.ballast.pos - 0.5) * 60);
+    state.bpm = Math.max(40, Math.min(180, baseBpm + offsetBpm));
+  }
+
+  // Continuous beat progression (smooth even when BPM changes)
   const beatsPerSecond = state.bpm / 60;
-  const totalBeats = state.time * beatsPerSecond;
-  const currentBeatIndex = Math.floor(totalBeats);
-  state.beatPhase = totalBeats - currentBeatIndex;
+  state.beatTotal += dt * beatsPerSecond;
+  const currentBeatIndex = Math.floor(state.beatTotal);
+  state.beatPhase = state.beatTotal - currentBeatIndex;
 
   if (currentBeatIndex !== state.lastBeatIndex) {
     state.lastBeatIndex = currentBeatIndex;
@@ -700,6 +707,32 @@ function drawRiggingTrack() {
   }
 
   // Moveable pendulum ballast weight
+  const swingAngle = Math.sin(state.beatTotal * Math.PI) * (0.35 + b.pos * 0.25);
+  const pendulumLen = 82;
+
+  ctx.save();
+  ctx.translate(weightX, trackY);
+  ctx.rotate(swingAngle);
+
+  // Pendulum arm hanging from ballast
+  ctx.strokeStyle = "#b08d57";
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, pendulumLen);
+  ctx.stroke();
+
+  // Pendulum bob
+  ctx.fillStyle = state.beatPulse > 0.4 ? "#5eead4" : "#c9a461";
+  ctx.strokeStyle = "#3f2e18";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, pendulumLen, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Ballast carriage on the rail
   ctx.fillStyle = b.dragging ? "#5eead4" : "#c9a461";
   ctx.strokeStyle = "#3f2e18";
   ctx.lineWidth = 3;
@@ -714,15 +747,26 @@ function drawRiggingTrack() {
   ctx.arc(weightX, trackY, 5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Current position readout
+  // Current position & visible tempo indicator
   ctx.fillStyle = "#e6cfa0";
   ctx.font = "bold 13px Georgia, serif";
   ctx.textAlign = "center";
   ctx.fillText(`BALLAST: ${percent}%`, weightX, trackY - 22);
 
+  // Tempo indicator badge with pulsing beat dot
+  const pulseRadius = 5 + state.beatPulse * 4;
+  ctx.fillStyle = state.beatPulse > 0.35 ? "#5eead4" : "#6b5332";
+  ctx.beginPath();
+  ctx.arc(WIDTH / 2 - 72, trackY + 26, pulseRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#e6cfa0";
+  ctx.font = "bold 14px Georgia, serif";
+  ctx.fillText(`TEMPO: ${state.bpm} BPM`, WIDTH / 2 + 10, trackY + 31);
+
   ctx.fillStyle = "#94b8c7";
   ctx.font = "12px Georgia, serif";
-  ctx.fillText("Drag weight or press Q / E to slide", WIDTH / 2, trackY + 28);
+  ctx.fillText("Drag weight or press Q / E to adjust tempo", WIDTH / 2, trackY + 50);
 
   ctx.restore();
 }
