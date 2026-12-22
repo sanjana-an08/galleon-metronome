@@ -20,6 +20,7 @@ const LEVELS = [
   { id: "moving-cargo", name: "The Moving Cargo", bpm: 92, difficulty: "Normal", tutorial: false, platformCount: 2, platformSpeedMult: 1.25, splitConveyors: false, cannonCount: 2 },
   { id: "split-current", name: "Split Current", bpm: 108, difficulty: "Hard", tutorial: false, platformCount: 2, platformSpeedMult: 1.35, splitConveyors: true, cannonCount: 2 },
   { id: "cannon-chamber", name: "Cannon Chamber", bpm: 132, difficulty: "Master", tutorial: false, platformCount: 2, platformSpeedMult: 1.65, splitConveyors: false, cannonCount: 4 },
+  { id: "galleons-heart", name: "The Galleon's Heart", bpm: 140, difficulty: "Final", tutorial: false, platformCount: 2, platformSpeedMult: 1.75, splitConveyors: true, cannonCount: 4 },
 ];
 
 // Web Audio API synthesizer for metronome & feedback sounds
@@ -364,11 +365,12 @@ function buildCannonsForLevel(level) {
 function startGame() {
   ensureAudio();
   const isTutorial = Boolean(state.selectedLevel.tutorial);
+  const isFinal = state.selectedLevel.id === "galleons-heart";
   state.score = 0;
   state.activationCount = 0;
-  state.maxCountdown = state.selectedLevel.id === "cannon-chamber" ? 7.5 : 10;
+  state.maxCountdown = isFinal ? 6.0 : state.selectedLevel.id === "cannon-chamber" ? 7.5 : 10;
   state.syncCountdown = state.maxCountdown;
-  state.energy = state.maxEnergy;
+  state.energy = isFinal ? 75 : state.maxEnergy;
   state.platforms = buildPlatformsForLevel(state.selectedLevel);
   state.conveyors = buildConveyorsForLevel(state.selectedLevel);
   state.cannons = buildCannonsForLevel(state.selectedLevel);
