@@ -8,7 +8,47 @@
 </head>
 <body>
   <main class="game-container">
-    <canvas id="gameCanvas" width="900" height="600"></canvas>
+    <div class="stage">
+      <canvas id="gameCanvas" width="900" height="600"></canvas>
+
+      <!-- Main Menu -->
+      <section id="mainMenu" class="overlay active" aria-label="Main Menu">
+        <h1 class="game-title">Galleon Metronome</h1>
+        <p class="subtitle">Sunken Rhythm of the Abyss</p>
+        <div class="menu-buttons">
+          <button id="playBtn" class="pirate-btn primary">Play</button>
+          <button id="instructionsBtn" class="pirate-btn">Instructions</button>
+          <button id="levelsBtn" class="pirate-btn">Level Selection</button>
+          <button id="soundBtn" class="pirate-btn">Sound: ON</button>
+        </div>
+        <p id="selectedLevelLabel" class="level-badge">Selected: Sunken Deck (84 BPM)</p>
+      </section>
+
+      <!-- Instructions Screen -->
+      <section id="instructionsScreen" class="overlay" aria-label="Instructions">
+        <h2 class="panel-title">Instructions</h2>
+        <div class="panel-card">
+          <p>Keep time with the sunken galleon's brass pendulum.</p>
+          <ul>
+            <li>Press <strong>Space</strong> or <strong>Click / Tap</strong> when the pendulum reaches the center beat.</li>
+            <li><strong>PERFECT!</strong> (+100) for exact timing, <strong>GOOD</strong> (+50) for close timing.</li>
+            <li>Choose faster tempos in <strong>Level Selection</strong> for a greater challenge.</li>
+            <li>Press <strong>Esc</strong> or click <strong>Menu</strong> during play to return here.</li>
+          </ul>
+        </div>
+        <button id="instructionsBackBtn" class="pirate-btn">Back to Menu</button>
+      </section>
+
+      <!-- Level Selection Screen -->
+      <section id="levelsScreen" class="overlay" aria-label="Level Selection">
+        <h2 class="panel-title">Level Selection</h2>
+        <div id="levelList" class="level-grid"></div>
+        <button id="levelsBackBtn" class="pirate-btn">Back to Menu</button>
+      </section>
+
+      <!-- In-Game Top-Right Menu Button -->
+      <button id="inGameMenuBtn" class="hud-btn hidden">Menu</button>
+    </div>
   </main>
   <script src="game.js"></script>
 </body>

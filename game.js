@@ -4,10 +4,59 @@ const ctx = canvas.getContext("2d");
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
 
+// DOM elements
+const mainMenu = document.getElementById("mainMenu");
+const instructionsScreen = document.getElementById("instructionsScreen");
+const levelsScreen = document.getElementById("levelsScreen");
+const inGameMenuBtn = document.getElementById("inGameMenuBtn");
+const selectedLevelLabel = document.getElementById("selectedLevelLabel");
+const levelList = document.getElementById("levelList");
+const soundBtn = document.getElementById("soundBtn");
+
+const LEVELS = [
+  { id: "lagoon", name: "Calm Lagoon", bpm: 72, difficulty: "Easy" },
+  { id: "deck", name: "Sunken Deck", bpm: 84, difficulty: "Normal" },
+  { id: "trench", name: "Abyssal Trench", bpm: 108, difficulty: "Hard" },
+  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master" },
+];
+
+// Web Audio API synthesizer for metronome & feedback sounds
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (AudioContext) audioCtx = new AudioContext();
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+}
+
+function playTone(freq, duration, type = "sine", volume = 0.12) {
+  if (!state.soundEnabled) return;
+  ensureAudio();
+  if (!audioCtx) return;
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
 // Game state
 const state = {
+  screen: "menu", // "menu" | "instructions" | "levels" | "playing"
+  soundEnabled: true,
+  selectedLevel: LEVELS[1],
   time: 0,
-  bpm: 84,
+  bpm: LEVELS[1].bpm,
   beatPhase: 0,
   lastBeatIndex: -1,
   beatPulse: 0,
@@ -36,29 +85,113 @@ for (let i = 0; i < 36; i++) {
   });
 }
 
-function triggerBeatInput() {
-  // Distance from nearest beat (0 or 1 in beatPhase)
-  const dist = Math.min(state.beatPhase, 1 - state.beatPhase);
+function setScreen(screenName) {
+  state.screen = screenName;
+  mainMenu.classList.toggle("active", screenName === "menu");
+  instructionsScreen.classList.toggle("active", screenName === "instructions");
+  levelsScreen.classList.toggle("active", screenName === "levels");
+  inGameMenuBtn.classList.toggle("hidden", screenName !== "playing");
+}
 
+function startGame() {
+  ensureAudio();
+  state.bpm = state.selectedLevel.bpm;
+  state.score = 0;
+  state.lastBeatIndex = Math.floor(state.time * (state.bpm / 60));
+  state.feedbackText = "PRESS SPACE OR CLICK ON THE BEAT";
+  state.feedbackColor = "#d8c89e";
+  state.feedbackAlpha = 0.9;
+  setScreen("playing");
+}
+
+function renderLevelCards() {
+  levelList.innerHTML = "";
+  for (const lvl of LEVELS) {
+    const btn = document.createElement("button");
+    btn.className = "level-card" + (lvl.id === state.selectedLevel.id ? " selected" : "");
+    btn.innerHTML = `
+      <span class="lvl-name">${lvl.name}</span>
+      <span class="lvl-meta">${lvl.bpm} BPM &bull; ${lvl.difficulty}</span>
+    `;
+    btn.addEventListener("click", () => {
+      state.selectedLevel = lvl;
+      state.bpm = lvl.bpm;
+      selectedLevelLabel.textContent = `Selected: ${lvl.name} (${lvl.bpm} BPM)`;
+      playTone(520, 0.08, "triangle", 0.1);
+      renderLevelCards();
+    });
+    levelList.appendChild(btn);
+  }
+}
+
+// Menu button wiring
+document.getElementById("playBtn").addEventListener("click", () => {
+  playTone(620, 0.1, "triangle", 0.12);
+  startGame();
+});
+
+document.getElementById("instructionsBtn").addEventListener("click", () => {
+  playTone(480, 0.08, "triangle", 0.1);
+  setScreen("instructions");
+});
+
+document.getElementById("levelsBtn").addEventListener("click", () => {
+  playTone(480, 0.08, "triangle", 0.1);
+  renderLevelCards();
+  setScreen("levels");
+});
+
+soundBtn.addEventListener("click", () => {
+  state.soundEnabled = !state.soundEnabled;
+  soundBtn.textContent = `Sound: ${state.soundEnabled ? "ON" : "OFF"}`;
+  if (state.soundEnabled) playTone(580, 0.09, "triangle", 0.12);
+});
+
+document.getElementById("instructionsBackBtn").addEventListener("click", () => {
+  playTone(420, 0.08, "triangle", 0.1);
+  setScreen("menu");
+});
+
+document.getElementById("levelsBackBtn").addEventListener("click", () => {
+  playTone(420, 0.08, "triangle", 0.1);
+  setScreen("menu");
+});
+
+inGameMenuBtn.addEventListener("click", () => {
+  playTone(420, 0.08, "triangle", 0.1);
+  setScreen("menu");
+});
+
+function triggerBeatInput() {
+  if (state.screen !== "playing") return;
+
+  const dist = Math.min(state.beatPhase, 1 - state.beatPhase);
   if (dist < 0.14) {
     state.score += 100;
     state.feedbackText = "PERFECT!";
     state.feedbackColor = "#5eead4";
     state.beatPulse = 1;
+    playTone(880, 0.12, "sine", 0.14);
   } else if (dist < 0.26) {
     state.score += 50;
     state.feedbackText = "GOOD";
     state.feedbackColor = "#facc15";
     state.beatPulse = 0.65;
+    playTone(660, 0.1, "sine", 0.11);
   } else {
     state.feedbackText = "OFF BEAT";
     state.feedbackColor = "#f87171";
+    playTone(190, 0.12, "sawtooth", 0.08);
   }
   state.feedbackAlpha = 1;
 }
 
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space") {
+  if (e.code === "Escape" && state.screen !== "menu") {
+    setScreen("menu");
+    return;
+  }
+  if (e.code === "Space" && state.screen === "playing") {
     e.preventDefault();
     triggerBeatInput();
   }
@@ -80,6 +213,9 @@ function update(dt) {
   if (currentBeatIndex !== state.lastBeatIndex) {
     state.lastBeatIndex = currentBeatIndex;
     state.beatPulse = 0.85;
+    if (state.screen === "playing") {
+      playTone(340, 0.05, "triangle", 0.07);
+    }
   }
 
   state.beatPulse = Math.max(0, state.beatPulse - dt * 2.4);
@@ -155,7 +291,6 @@ function drawSunkenGalleon() {
   ctx.closePath();
   ctx.fill();
 
-  // Hull planks & portholes
   ctx.strokeStyle = "#1e3340";
   ctx.lineWidth = 2;
   ctx.stroke();
@@ -178,7 +313,6 @@ function drawMetronome() {
   const pivotY = 140;
   const armLength = 250;
 
-  // Swing angle oscillates smoothly between -0.55 and +0.55 radians
   const beatsPerSecond = state.bpm / 60;
   const swingAngle = Math.sin(state.time * beatsPerSecond * Math.PI) * 0.55;
 
@@ -243,6 +377,8 @@ function drawBubbles() {
 }
 
 function drawHUD() {
+  if (state.screen !== "playing") return;
+
   ctx.save();
   ctx.fillStyle = "#d8c89e";
   ctx.font = "bold 28px Georgia, serif";
@@ -251,7 +387,11 @@ function drawHUD() {
 
   ctx.font = "16px Georgia, serif";
   ctx.fillStyle = "#94b8c7";
-  ctx.fillText(`SCORE: ${state.score}   |   TEMPO: ${state.bpm} BPM`, WIDTH / 2, 78);
+  ctx.fillText(
+    `${state.selectedLevel.name.toUpperCase()}  |  SCORE: ${state.score}  |  ${state.bpm} BPM`,
+    WIDTH / 2,
+    78
+  );
 
   ctx.globalAlpha = state.feedbackAlpha;
   ctx.fillStyle = state.feedbackColor;
@@ -280,4 +420,5 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
+renderLevelCards();
 requestAnimationFrame(gameLoop);
