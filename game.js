@@ -234,25 +234,35 @@ function update(dt) {
 
 function drawBackground() {
   const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  grad.addColorStop(0, "#0b3147");
-  grad.addColorStop(0.55, "#061b29");
-  grad.addColorStop(1, "#030c14");
+  grad.addColorStop(0, "#0c3b54");
+  grad.addColorStop(0.45, "#072233");
+  grad.addColorStop(1, "#030e17");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Drifting underwater light rays
+  // Subtle caustic shimmer near the water surface
   ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const cx = (i * 170 + Math.sin(state.time * 0.4 + i) * 35) % (WIDTH + 120) - 60;
+    const cGrad = ctx.createRadialGradient(cx, 20, 8, cx, 60, 140);
+    cGrad.addColorStop(0, "rgba(130, 235, 255, 0.10)");
+    cGrad.addColorStop(1, "rgba(130, 235, 255, 0)");
+    ctx.fillStyle = cGrad;
+    ctx.fillRect(0, 0, WIDTH, 220);
+  }
+
+  // Drifting underwater light rays
   for (const ray of state.rays) {
     const sway = Math.sin(state.time * ray.speed + ray.offset) * 35;
-    const rayGrad = ctx.createLinearGradient(ray.x + sway, 0, ray.x + sway + 60, HEIGHT * 0.85);
-    rayGrad.addColorStop(0, "rgba(110, 220, 255, 0.10)");
-    rayGrad.addColorStop(1, "rgba(110, 220, 255, 0)");
+    const rayGrad = ctx.createLinearGradient(ray.x + sway, 0, ray.x + sway + 60, HEIGHT * 0.88);
+    rayGrad.addColorStop(0, "rgba(120, 230, 255, 0.12)");
+    rayGrad.addColorStop(1, "rgba(120, 230, 255, 0)");
     ctx.fillStyle = rayGrad;
     ctx.beginPath();
     ctx.moveTo(ray.x + sway - ray.width * 0.3, 0);
     ctx.lineTo(ray.x + sway + ray.width * 0.3, 0);
-    ctx.lineTo(ray.x + sway + ray.width * 1.1, HEIGHT * 0.88);
-    ctx.lineTo(ray.x + sway - ray.width * 0.9, HEIGHT * 0.88);
+    ctx.lineTo(ray.x + sway + ray.width * 1.15, HEIGHT * 0.9);
+    ctx.lineTo(ray.x + sway - ray.width * 0.95, HEIGHT * 0.9);
     ctx.closePath();
     ctx.fill();
   }
@@ -260,50 +270,157 @@ function drawBackground() {
 }
 
 function drawSunkenGalleon() {
-  // Seabed sand
-  ctx.fillStyle = "#0b1921";
+  const deckTop = HEIGHT - 135;
+
+  // Distant stern & bulwark silhouette
+  ctx.save();
+  ctx.fillStyle = "#0b1b24";
   ctx.beginPath();
-  ctx.moveTo(0, HEIGHT - 70);
-  ctx.quadraticCurveTo(WIDTH * 0.3, HEIGHT - 95, WIDTH * 0.65, HEIGHT - 65);
-  ctx.quadraticCurveTo(WIDTH * 0.85, HEIGHT - 50, WIDTH, HEIGHT - 75);
+  ctx.moveTo(0, deckTop + 18);
+  ctx.lineTo(130, deckTop - 26);
+  ctx.lineTo(270, deckTop - 12);
+  ctx.lineTo(660, deckTop - 12);
+  ctx.lineTo(810, deckTop - 30);
+  ctx.lineTo(WIDTH, deckTop + 12);
   ctx.lineTo(WIDTH, HEIGHT);
   ctx.lineTo(0, HEIGHT);
   ctx.closePath();
   ctx.fill();
 
-  // Sunken galleon hull silhouette
-  ctx.save();
-  ctx.translate(WIDTH / 2, HEIGHT - 72);
-  ctx.rotate(-0.04);
-
-  // Broken main mast
-  ctx.fillStyle = "#172630";
-  ctx.fillRect(-10, -290, 20, 240);
-  ctx.fillRect(-85, -210, 170, 12);
-
-  // Hull body
-  ctx.fillStyle = "#122029";
+  // Railing posts & top rail along the back of the deck
+  ctx.strokeStyle = "#1d313d";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(-250, -35);
-  ctx.lineTo(230, -50);
-  ctx.lineTo(185, 35);
-  ctx.lineTo(-195, 35);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = "#1e3340";
-  ctx.lineWidth = 2;
+  ctx.moveTo(40, deckTop - 14);
+  ctx.lineTo(WIDTH - 40, deckTop - 14);
   ctx.stroke();
 
-  for (let i = -140; i <= 140; i += 56) {
+  ctx.fillStyle = "#172933";
+  for (let x = 65; x <= WIDTH - 65; x += 64) {
+    ctx.fillRect(x - 4, deckTop - 14, 8, 22);
+  }
+
+  // Main mast & yardarm (left-of-center so metronome stays clear)
+  const mastX = 210;
+  ctx.fillStyle = "#162630";
+  ctx.fillRect(mastX - 16, 45, 32, deckTop - 35);
+  // Mast iron bands
+  ctx.fillStyle = "#263945";
+  for (const by of [120, 225, 335]) {
+    ctx.fillRect(mastX - 18, by, 36, 7);
+  }
+  // Yardarm
+  ctx.save();
+  ctx.translate(mastX, 130);
+  ctx.rotate(-0.07);
+  ctx.fillStyle = "#162630";
+  ctx.fillRect(-130, -7, 290, 14);
+  ctx.restore();
+
+  // Ship's helm (steering wheel) on the right quarterdeck
+  const helmX = 720;
+  const helmY = deckTop - 26;
+  ctx.save();
+  ctx.translate(helmX, helmY);
+  ctx.strokeStyle = "#2c3e4a";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 28, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + 0.2;
     ctx.beginPath();
-    ctx.arc(i, -6, 8, 0, Math.PI * 2);
-    ctx.fillStyle = "#081218";
-    ctx.fill();
-    ctx.strokeStyle = "#3f3322";
-    ctx.lineWidth = 2;
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * 35, Math.sin(a) * 35);
     ctx.stroke();
   }
+  ctx.fillStyle = "#3a4d59";
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Swaying underwater ropes & rigging
+  const sway = Math.sin(state.time * 0.9) * 8;
+  ctx.strokeStyle = "rgba(110, 135, 140, 0.35)";
+  ctx.lineWidth = 2.2;
+  const ropes = [
+    [mastX - 110, 138, 45, deckTop - 12],
+    [mastX + 140, 120, 410, deckTop - 12],
+    [mastX + 10, 75, WIDTH - 95, deckTop - 16],
+    [mastX - 12, 225, 115, deckTop - 10],
+  ];
+  for (const [x1, y1, x2, y2] of ropes) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) / 2 + sway, (y1 + y2) / 2 + 28, x2, y2);
+    ctx.stroke();
+  }
+
+  // Wooden deck floor
+  const deckGrad = ctx.createLinearGradient(0, deckTop, 0, HEIGHT);
+  deckGrad.addColorStop(0, "#1c2c33");
+  deckGrad.addColorStop(0.4, "#152228");
+  deckGrad.addColorStop(1, "#0c151a");
+  ctx.fillStyle = deckGrad;
+  ctx.fillRect(0, deckTop, WIDTH, HEIGHT - deckTop);
+
+  // Horizontal plank seams
+  ctx.strokeStyle = "#0a1217";
+  ctx.lineWidth = 2;
+  for (let y = deckTop + 18; y < HEIGHT; y += 22) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(WIDTH, y);
+    ctx.stroke();
+  }
+
+  // Perspective vertical plank joints & brass nails
+  ctx.strokeStyle = "rgba(10, 18, 23, 0.75)";
+  ctx.lineWidth = 1.5;
+  for (let row = 0; row < 6; row++) {
+    const y1 = deckTop + row * 22;
+    const y2 = y1 + 22;
+    const offset = (row % 2) * 55;
+    for (let x = offset; x < WIDTH; x += 110) {
+      ctx.beginPath();
+      ctx.moveTo(x, y1);
+      ctx.lineTo(x - 10, y2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(140, 115, 70, 0.35)";
+      ctx.fillRect(x - 6, y1 + 6, 2, 2);
+      ctx.fillRect(x - 6, y2 - 7, 2, 2);
+    }
+  }
+
+  // Heavy sunken anchor resting on the left deck
+  ctx.save();
+  ctx.translate(105, deckTop + 52);
+  ctx.rotate(-0.35);
+  ctx.strokeStyle = "#2b3d47";
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  // Shank
+  ctx.beginPath();
+  ctx.moveTo(0, -48);
+  ctx.lineTo(0, 22);
+  ctx.stroke();
+  // Crossbar
+  ctx.beginPath();
+  ctx.moveTo(-20, -34);
+  ctx.lineTo(20, -34);
+  ctx.stroke();
+  // Flukes
+  ctx.beginPath();
+  ctx.arc(0, 6, 26, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+  // Anchor ring
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, -56, 8, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 
   ctx.restore();
 }
