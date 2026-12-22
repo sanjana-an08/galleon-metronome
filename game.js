@@ -16,10 +16,10 @@ const levelList = document.getElementById("levelList");
 const soundBtn = document.getElementById("soundBtn");
 
 const LEVELS = [
-  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true },
-  { id: "deck", name: "Sunken Deck", bpm: 84, difficulty: "Normal", tutorial: false },
-  { id: "trench", name: "Abyssal Trench", bpm: 108, difficulty: "Hard", tutorial: false },
-  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master", tutorial: false },
+  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true, platformCount: 1, platformSpeedMult: 1.0 },
+  { id: "moving-cargo", name: "The Moving Cargo", bpm: 92, difficulty: "Normal", tutorial: false, platformCount: 2, platformSpeedMult: 1.25 },
+  { id: "trench", name: "Abyssal Trench", bpm: 108, difficulty: "Hard", tutorial: false, platformCount: 2, platformSpeedMult: 1.35 },
+  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master", tutorial: false, platformCount: 2, platformSpeedMult: 1.5 },
 ];
 
 // Web Audio API synthesizer for metronome & feedback sounds
@@ -108,15 +108,19 @@ const state = {
     trackRight: 730,
     trackY: 395,
   },
-  platform: {
-    x: WIDTH / 2,
-    y: 492,
-    width: 120,
-    height: 18,
-    minX: 190,
-    maxX: 710,
-    synced: false,
-  },
+  platforms: [
+    {
+      x: WIDTH / 2,
+      y: 488,
+      width: 120,
+      height: 18,
+      minX: 190,
+      maxX: 710,
+      targetBpm: 72,
+      phaseOffset: 0,
+      synced: false,
+    },
+  ],
   bubbles: [],
   rays: [
     { x: 180, width: 90, speed: 0.18, offset: 0 },
@@ -154,6 +158,49 @@ function triggerGameOver() {
   setScreen("gameover");
 }
 
+function buildPlatformsForLevel(level) {
+  if (level.platformCount === 2) {
+    return [
+      {
+        x: WIDTH / 2,
+        y: 472,
+        width: 115,
+        height: 16,
+        minX: 180,
+        maxX: 720,
+        targetBpm: level.bpm - 10,
+        phaseOffset: 0,
+        synced: false,
+      },
+      {
+        x: WIDTH / 2,
+        y: 514,
+        width: 115,
+        height: 16,
+        minX: 180,
+        maxX: 720,
+        targetBpm: level.bpm + 12,
+        phaseOffset: Math.PI * 0.65,
+        synced: false,
+      },
+    ];
+  }
+
+  return [
+    {
+      x: WIDTH / 2,
+      y: 492,
+      width: 120,
+      height: 18,
+      minX: 190,
+      maxX: 710,
+      targetBpm: level.bpm,
+      phaseOffset: 0,
+      synced: false,
+    },
+  ];
+}
+
 function startGame() {
   ensureAudio();
   const isTutorial = Boolean(state.selectedLevel.tutorial);
@@ -161,6 +208,7 @@ function startGame() {
   state.score = 0;
   state.energy = state.maxEnergy;
   state.ballast.pos = isTutorial ? 0.25 : 0.5;
+  state.platforms = buildPlatformsForLevel(state.selectedLevel);
   state.lastBeatIndex = Math.floor(state.beatTotal);
 
   for (const c of state.cannons) {
@@ -171,7 +219,7 @@ function startGame() {
 
   state.feedbackText = isTutorial
     ? "TUTORIAL: Slide ballast (Drag or Q/E) to match 72 BPM!"
-    : "PRESS SPACE OR CLICK ON THE BEAT";
+    : "Synchronize each cargo platform & dodge cannon ballast!";
   state.feedbackColor = "#d8c89e";
   state.feedbackAlpha = 0.95;
   setScreen("playing");
@@ -248,18 +296,19 @@ document.getElementById("gameOverMenuBtn").addEventListener("click", () => {
 function triggerBeatInput() {
   if (state.screen !== "playing") return;
 
+  const anySynced = state.platforms.some((p) => p.synced);
   const dist = Math.min(state.beatPhase, 1 - state.beatPhase);
-  const syncBonus = state.platform.synced ? 1.5 : 1;
+  const syncBonus = anySynced ? 1.5 : 1;
   if (dist < 0.14) {
     state.score += Math.round(100 * syncBonus);
-    state.energy = Math.min(state.maxEnergy, state.energy + (state.platform.synced ? 10 : 6));
-    state.feedbackText = state.platform.synced ? "SYNCED PERFECT!" : "PERFECT!";
+    state.energy = Math.min(state.maxEnergy, state.energy + (anySynced ? 10 : 6));
+    state.feedbackText = anySynced ? "SYNCED PERFECT!" : "PERFECT!";
     state.feedbackColor = "#5eead4";
     state.beatPulse = 1;
     playTone(880, 0.12, "sine", 0.14);
   } else if (dist < 0.26) {
     state.score += Math.round(50 * syncBonus);
-    state.energy = Math.min(state.maxEnergy, state.energy + (state.platform.synced ? 5 : 3));
+    state.energy = Math.min(state.maxEnergy, state.energy + (anySynced ? 5 : 3));
     state.feedbackText = "GOOD";
     state.feedbackColor = "#facc15";
     state.beatPulse = 0.65;
@@ -373,8 +422,8 @@ function update(dt) {
     updatePlatform();
     updateCannons(dt);
 
-    // Drain energy slowly when out of tempo sync
-    if (!state.platform.synced) {
+    // Drain energy slowly when no platform is in tempo sync
+    if (!state.platforms.some((p) => p.synced)) {
       state.energy = Math.max(0, state.energy - 3.5 * dt);
       if (state.energy <= 0) {
         triggerGameOver();
@@ -701,62 +750,62 @@ function drawHUD() {
 }
 
 function updatePlatform() {
-  const plat = state.platform;
-  const center = (plat.minX + plat.maxX) / 2;
-  const amplitude = (plat.maxX - plat.minX) / 2;
+  const speedMult = state.selectedLevel.platformSpeedMult || 1;
+  for (const plat of state.platforms) {
+    const center = (plat.minX + plat.maxX) / 2;
+    const amplitude = (plat.maxX - plat.minX) / 2;
 
-  // Movement speed is directly driven by the metronome beatTotal (BPM)
-  plat.x = center + Math.sin(state.beatTotal * Math.PI * 0.5) * amplitude;
-
-  const targetBpm = state.selectedLevel.bpm;
-  plat.synced = Math.abs(state.bpm - targetBpm) <= 3;
+    // Movement speed is directly driven by the metronome beatTotal (BPM) * level speed multiplier
+    plat.x = center + Math.sin(state.beatTotal * Math.PI * 0.5 * speedMult + plat.phaseOffset) * amplitude;
+    plat.synced = Math.abs(state.bpm - plat.targetBpm) <= 3;
+  }
 }
 
 function drawMovingPlatform() {
   if (state.screen !== "playing") return;
 
-  const plat = state.platform;
-  const left = plat.x - plat.width / 2;
-  const top = plat.y - plat.height / 2;
+  for (const plat of state.platforms) {
+    const left = plat.x - plat.width / 2;
+    const top = plat.y - plat.height / 2;
 
-  ctx.save();
+    ctx.save();
 
-  // Visual synchronization effect when current tempo matches target tempo
-  if (plat.synced) {
-    const glowAlpha = 0.28 + state.beatPulse * 0.35;
-    ctx.shadowColor = `rgba(94, 234, 212, ${glowAlpha})`;
-    ctx.shadowBlur = 22;
-    ctx.strokeStyle = `rgba(94, 234, 212, ${0.55 + state.beatPulse * 0.45})`;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(left - 4, top - 4, plat.width + 8, plat.height + 8);
-  }
+    // Visual synchronization effect when current tempo matches this platform's target tempo
+    if (plat.synced) {
+      const glowAlpha = 0.28 + state.beatPulse * 0.35;
+      ctx.shadowColor = `rgba(94, 234, 212, ${glowAlpha})`;
+      ctx.shadowBlur = 22;
+      ctx.strokeStyle = `rgba(94, 234, 212, ${0.55 + state.beatPulse * 0.45})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(left - 4, top - 4, plat.width + 8, plat.height + 8);
+    }
 
-  // Wooden/brass floating platform
-  const pGrad = ctx.createLinearGradient(left, top, left, top + plat.height);
-  pGrad.addColorStop(0, plat.synced ? "#2c5e63" : "#4a3822");
-  pGrad.addColorStop(1, plat.synced ? "#18383d" : "#2b1f12");
-  ctx.fillStyle = pGrad;
-  ctx.fillRect(left, top, plat.width, plat.height);
+    // Wooden/brass floating platform
+    const pGrad = ctx.createLinearGradient(left, top, left, top + plat.height);
+    pGrad.addColorStop(0, plat.synced ? "#2c5e63" : "#4a3822");
+    pGrad.addColorStop(1, plat.synced ? "#18383d" : "#2b1f12");
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(left, top, plat.width, plat.height);
 
-  ctx.strokeStyle = plat.synced ? "#5eead4" : "#b08d57";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(left, top, plat.width, plat.height);
+    ctx.strokeStyle = plat.synced ? "#5eead4" : "#b08d57";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(left, top, plat.width, plat.height);
 
-  // Rivets on platform ends
-  ctx.fillStyle = plat.synced ? "#99f6e4" : "#d8c89e";
-  ctx.beginPath();
-  ctx.arc(left + 10, plat.y, 3, 0, Math.PI * 2);
-  ctx.arc(left + plat.width - 10, plat.y, 3, 0, Math.PI * 2);
-  ctx.fill();
+    // Rivets on platform ends
+    ctx.fillStyle = plat.synced ? "#99f6e4" : "#d8c89e";
+    ctx.beginPath();
+    ctx.arc(left + 10, plat.y, 3, 0, Math.PI * 2);
+    ctx.arc(left + plat.width - 10, plat.y, 3, 0, Math.PI * 2);
+    ctx.fill();
 
-  if (plat.synced) {
-    ctx.fillStyle = "#5eead4";
+    // Target tempo / SYNCED badge on each platform
+    ctx.fillStyle = plat.synced ? "#5eead4" : "#d8c89e";
     ctx.font = "bold 11px Georgia, serif";
     ctx.textAlign = "center";
-    ctx.fillText("SYNCED", plat.x, top - 8);
-  }
+    ctx.fillText(plat.synced ? `SYNCED (${plat.targetBpm})` : `${plat.targetBpm} BPM`, plat.x, top - 6);
 
-  ctx.restore();
+    ctx.restore();
+  }
 }
 
 function updateCannons(dt) {
