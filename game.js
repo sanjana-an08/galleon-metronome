@@ -77,7 +77,30 @@ const state = {
     speed: 230,
     facing: 1,
     walkPhase: 0,
+    hitCooldown: 0,
   },
+  cannons: [
+    {
+      y: HEIGHT - 102,
+      minX: 70,
+      maxX: WIDTH - 70,
+      x: 70,
+      dir: 1,
+      speed: 290,
+      phase: "warning", // "idle" | "warning" | "moving"
+      timer: 0.9,
+    },
+    {
+      y: HEIGHT - 52,
+      minX: 70,
+      maxX: WIDTH - 70,
+      x: WIDTH - 70,
+      dir: -1,
+      speed: 330,
+      phase: "idle",
+      timer: 1.6,
+    },
+  ],
   ballast: {
     pos: 0.5, // 0.0 (left) to 1.0 (right)
     dragging: false,
@@ -338,6 +361,7 @@ function update(dt) {
     updatePlayer(dt);
     updateBallast(dt);
     updatePlatform();
+    updateCannons(dt);
 
     // Drain energy slowly when out of tempo sync
     if (!state.platform.synced) {
@@ -725,6 +749,110 @@ function drawMovingPlatform() {
   ctx.restore();
 }
 
+function updateCannons(dt) {
+  const p = state.player;
+  if (p.hitCooldown > 0) p.hitCooldown = Math.max(0, p.hitCooldown - dt);
+
+  for (const c of state.cannons) {
+    if (c.phase === "idle") {
+      c.timer -= dt;
+      if (c.timer <= 0) {
+        c.phase = "warning";
+        c.timer = 1.1;
+      }
+    } else if (c.phase === "warning") {
+      c.timer -= dt;
+      if (c.timer <= 0) {
+        c.phase = "moving";
+      }
+    } else if (c.phase === "moving") {
+      c.x += c.dir * c.speed * dt;
+      if (c.dir === 1 && c.x >= c.maxX) {
+        c.x = c.maxX;
+        c.dir = -1;
+        c.phase = "idle";
+        c.timer = 1.4;
+      } else if (c.dir === -1 && c.x <= c.minX) {
+        c.x = c.minX;
+        c.dir = 1;
+        c.phase = "idle";
+        c.timer = 1.4;
+      }
+    }
+
+    // Collision detection with player
+    if (p.hitCooldown <= 0 && Math.hypot(p.x - c.x, p.y - c.y) < 26) {
+      p.hitCooldown = 1.0;
+      state.energy = Math.max(0, state.energy - 20);
+      state.feedbackText = "CANNON BALLAST HIT! (-20 ENERGY)";
+      state.feedbackColor = "#f87171";
+      state.feedbackAlpha = 1;
+      playTone(130, 0.2, "sawtooth", 0.14);
+      if (state.energy <= 0) {
+        triggerGameOver();
+        return;
+      }
+    }
+  }
+}
+
+function drawCannons() {
+  if (state.screen !== "playing") return;
+
+  ctx.save();
+  for (const c of state.cannons) {
+    // Fixed iron track on the deck
+    ctx.strokeStyle = "rgba(30, 48, 58, 0.9)";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(c.minX, c.y + 8);
+    ctx.lineTo(c.maxX, c.y + 8);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#5c4629";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(c.minX, c.y + 6);
+    ctx.lineTo(c.maxX, c.y + 6);
+    ctx.stroke();
+
+    // Warning indicator before movement
+    if (c.phase === "warning") {
+      const blink = Math.sin(state.time * 18) > 0;
+      ctx.strokeStyle = blink ? "rgba(248, 113, 113, 0.85)" : "rgba(250, 204, 21, 0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(c.minX, c.y);
+      ctx.lineTo(c.maxX, c.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Warning badge above cannon ballast
+      ctx.fillStyle = blink ? "#f87171" : "#facc15";
+      ctx.font = "bold 16px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillText(c.dir === 1 ? "⚠ ▶" : "◀ ⚠", c.x, c.y - 22);
+    }
+
+    // Cannon ballast sphere
+    ctx.fillStyle = "#1f2933";
+    ctx.strokeStyle = c.phase === "warning" ? "#facc15" : "#6b5332";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Specular highlight
+    ctx.fillStyle = "rgba(216, 200, 158, 0.35)";
+    ctx.beginPath();
+    ctx.arc(c.x - 4, c.y - 4, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function updatePlayer(dt) {
   const p = state.player;
   let ix = 0;
@@ -976,6 +1104,7 @@ function render() {
   drawMetronome();
   drawRiggingTrack();
   drawMovingPlatform();
+  drawCannons();
   drawPlayer();
   drawBubbles();
   drawHUD();
