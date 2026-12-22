@@ -16,10 +16,10 @@ const levelList = document.getElementById("levelList");
 const soundBtn = document.getElementById("soundBtn");
 
 const LEVELS = [
-  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true, platformCount: 1, platformSpeedMult: 1.0, splitConveyors: false },
-  { id: "moving-cargo", name: "The Moving Cargo", bpm: 92, difficulty: "Normal", tutorial: false, platformCount: 2, platformSpeedMult: 1.25, splitConveyors: false },
-  { id: "split-current", name: "Split Current", bpm: 108, difficulty: "Hard", tutorial: false, platformCount: 2, platformSpeedMult: 1.35, splitConveyors: true },
-  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master", tutorial: false, platformCount: 2, platformSpeedMult: 1.5, splitConveyors: true },
+  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true, platformCount: 1, platformSpeedMult: 1.0, splitConveyors: false, cannonCount: 2 },
+  { id: "moving-cargo", name: "The Moving Cargo", bpm: 92, difficulty: "Normal", tutorial: false, platformCount: 2, platformSpeedMult: 1.25, splitConveyors: false, cannonCount: 2 },
+  { id: "split-current", name: "Split Current", bpm: 108, difficulty: "Hard", tutorial: false, platformCount: 2, platformSpeedMult: 1.35, splitConveyors: true, cannonCount: 2 },
+  { id: "cannon-chamber", name: "Cannon Chamber", bpm: 132, difficulty: "Master", tutorial: false, platformCount: 2, platformSpeedMult: 1.65, splitConveyors: false, cannonCount: 4 },
 ];
 
 // Web Audio API synthesizer for metronome & feedback sounds
@@ -315,24 +315,37 @@ function buildPlatformsForLevel(level) {
   ];
 }
 
+function buildCannonsForLevel(level) {
+  const isTutorial = Boolean(level.tutorial);
+  if (level.cannonCount === 4) {
+    return [
+      { y: HEIGHT - 114, minX: 60, maxX: WIDTH - 60, x: 60, dir: 1, speed: 340, phase: "warning", timer: 0.8, stationary: false },
+      { y: HEIGHT - 90, minX: 60, maxX: WIDTH - 60, x: WIDTH - 60, dir: -1, speed: 370, phase: "idle", timer: 1.1, stationary: false },
+      { y: HEIGHT - 66, minX: 60, maxX: WIDTH - 60, x: 60, dir: 1, speed: 390, phase: "idle", timer: 1.7, stationary: false },
+      { y: HEIGHT - 42, minX: 60, maxX: WIDTH - 60, x: WIDTH - 60, dir: -1, speed: 355, phase: "warning", timer: 0.9, stationary: false },
+    ];
+  }
+
+  return [
+    { y: HEIGHT - 102, minX: 70, maxX: WIDTH - 70, x: 70, dir: 1, speed: 290, phase: isTutorial ? "idle" : "warning", timer: 0.9, stationary: isTutorial },
+    { y: HEIGHT - 52, minX: 70, maxX: WIDTH - 70, x: WIDTH - 70, dir: -1, speed: 330, phase: "idle", timer: 1.6, stationary: isTutorial },
+  ];
+}
+
 function startGame() {
   ensureAudio();
   const isTutorial = Boolean(state.selectedLevel.tutorial);
   state.bpm = state.selectedLevel.bpm;
   state.score = 0;
   state.activationCount = 0;
+  state.maxCountdown = state.selectedLevel.id === "cannon-chamber" ? 7.5 : 10;
   state.syncCountdown = state.maxCountdown;
   state.energy = state.maxEnergy;
   state.ballast.pos = isTutorial ? 0.25 : 0.5;
   state.platforms = buildPlatformsForLevel(state.selectedLevel);
   state.conveyors = buildConveyorsForLevel(state.selectedLevel);
+  state.cannons = buildCannonsForLevel(state.selectedLevel);
   state.lastBeatIndex = Math.floor(state.beatTotal);
-
-  for (const c of state.cannons) {
-    c.stationary = isTutorial;
-    c.phase = "idle";
-    c.timer = 1.4;
-  }
 
   state.feedbackText = isTutorial
     ? "TUTORIAL: Slide ballast (Drag or Q/E) to match 72 BPM!"
