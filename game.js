@@ -101,6 +101,26 @@ const state = {
       timer: 1.6,
     },
   ],
+  conveyors: [
+    {
+      y: HEIGHT - 52,
+      left: 110,
+      right: WIDTH - 110,
+      height: 22,
+      dir: 1,
+      speed: 75,
+      items: [150, 340, 530, 700],
+    },
+    {
+      y: HEIGHT - 26,
+      left: 110,
+      right: WIDTH - 110,
+      height: 22,
+      dir: -1,
+      speed: 115,
+      items: [210, 420, 630],
+    },
+  ],
   ballast: {
     pos: 0.5, // 0.0 (left) to 1.0 (right)
     dragging: false,
@@ -421,6 +441,7 @@ function update(dt) {
     updateBallast(dt);
     updatePlatform();
     updateCannons(dt);
+    updateConveyors(dt);
 
     // Drain energy slowly when no platform is in tempo sync
     if (!state.platforms.some((p) => p.synced)) {
@@ -808,6 +829,67 @@ function drawMovingPlatform() {
   }
 }
 
+function updateConveyors(dt) {
+  for (const lane of state.conveyors) {
+    const span = lane.right - lane.left;
+    for (let i = 0; i < lane.items.length; i++) {
+      lane.items[i] += lane.dir * lane.speed * dt;
+      if (lane.dir === 1 && lane.items[i] > lane.right) {
+        lane.items[i] -= span;
+      } else if (lane.dir === -1 && lane.items[i] < lane.left) {
+        lane.items[i] += span;
+      }
+    }
+  }
+}
+
+function drawConveyors() {
+  if (state.screen !== "playing") return;
+
+  ctx.save();
+  for (const lane of state.conveyors) {
+    const top = lane.y - lane.height / 2;
+    const width = lane.right - lane.left;
+
+    // Conveyor belt base
+    ctx.fillStyle = "rgba(18, 34, 44, 0.9)";
+    ctx.fillRect(lane.left, top, width, lane.height);
+    ctx.strokeStyle = "#5c4629";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(lane.left, top, width, lane.height);
+
+    // Animated directional arrows
+    const arrowSpacing = 44;
+    const scroll = ((state.time * lane.speed * lane.dir) % arrowSpacing + arrowSpacing) % arrowSpacing;
+    ctx.fillStyle = "rgba(94, 234, 212, 0.45)";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const arrowChar = lane.dir === 1 ? "▶" : "◀";
+
+    for (let x = lane.left + scroll + 16; x < lane.right - 12; x += arrowSpacing) {
+      ctx.fillText(arrowChar, x, lane.y + 1);
+    }
+
+    // Smoothly moving cargo crates on the lane
+    for (const ix of lane.items) {
+      ctx.fillStyle = "#8b6838";
+      ctx.strokeStyle = "#d4b170";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(ix - 11, lane.y - 8, 22, 16);
+      ctx.strokeRect(ix - 11, lane.y - 8, 22, 16);
+
+      // Crate cross brace
+      ctx.strokeStyle = "#4a3519";
+      ctx.beginPath();
+      ctx.moveTo(ix - 11, lane.y - 8);
+      ctx.lineTo(ix + 11, lane.y + 8);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function updateCannons(dt) {
   const p = state.player;
   if (p.hitCooldown > 0) p.hitCooldown = Math.max(0, p.hitCooldown - dt);
@@ -1163,6 +1245,7 @@ function render() {
   drawSunkenGalleon();
   drawMetronome();
   drawRiggingTrack();
+  drawConveyors();
   drawMovingPlatform();
   drawCannons();
   drawPlayer();
