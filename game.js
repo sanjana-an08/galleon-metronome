@@ -73,6 +73,13 @@ const state = {
     facing: 1,
     walkPhase: 0,
   },
+  ballast: {
+    pos: 0.5, // 0.0 (left) to 1.0 (right)
+    dragging: false,
+    trackLeft: 170,
+    trackRight: 730,
+    trackY: 395,
+  },
   bubbles: [],
   rays: [
     { x: 180, width: 90, speed: 0.18, offset: 0 },
@@ -217,8 +224,47 @@ window.addEventListener("blur", () => {
   keys.clear();
 });
 
-canvas.addEventListener("pointerdown", () => {
+function getCanvasPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * WIDTH,
+    y: ((e.clientY - rect.top) / rect.height) * HEIGHT,
+  };
+}
+
+function setBallastFromX(x) {
+  const b = state.ballast;
+  b.pos = Math.max(0, Math.min(1, (x - b.trackLeft) / (b.trackRight - b.trackLeft)));
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (state.screen === "playing") {
+    const pt = getCanvasPoint(e);
+    const b = state.ballast;
+    const weightX = b.trackLeft + b.pos * (b.trackRight - b.trackLeft);
+    const nearTrack =
+      pt.x >= b.trackLeft - 24 &&
+      pt.x <= b.trackRight + 24 &&
+      Math.abs(pt.y - b.trackY) <= 32;
+    const nearWeight = Math.hypot(pt.x - weightX, pt.y - b.trackY) <= 32;
+
+    if (nearTrack || nearWeight) {
+      b.dragging = true;
+      setBallastFromX(pt.x);
+      return;
+    }
+  }
   triggerBeatInput();
+});
+
+window.addEventListener("pointermove", (e) => {
+  if (!state.ballast.dragging || state.screen !== "playing") return;
+  const pt = getCanvasPoint(e);
+  setBallastFromX(pt.x);
+});
+
+window.addEventListener("pointerup", () => {
+  state.ballast.dragging = false;
 });
 
 function update(dt) {
@@ -243,6 +289,7 @@ function update(dt) {
 
   if (state.screen === "playing") {
     updatePlayer(dt);
+    updateBallast(dt);
   }
 
   // Update bubbles
@@ -589,6 +636,97 @@ function updatePlayer(dt) {
   p.y = Math.max(minY, Math.min(maxY, p.y));
 }
 
+function updateBallast(dt) {
+  const b = state.ballast;
+  if (b.dragging) return;
+
+  let dir = 0;
+  if (keys.has("KeyQ") || keys.has("BracketLeft") || keys.has("KeyJ")) dir -= 1;
+  if (keys.has("KeyE") || keys.has("BracketRight") || keys.has("KeyL")) dir += 1;
+
+  if (dir !== 0) {
+    b.pos = Math.max(0, Math.min(1, b.pos + dir * 0.55 * dt));
+  }
+}
+
+function drawRiggingTrack() {
+  if (state.screen !== "playing") return;
+
+  const b = state.ballast;
+  const { trackLeft, trackRight, trackY } = b;
+  const trackWidth = trackRight - trackLeft;
+  const weightX = trackLeft + b.pos * trackWidth;
+  const percent = Math.round(b.pos * 100);
+
+  ctx.save();
+
+  // Rigging rope / rail
+  ctx.strokeStyle = "#6b5332";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(trackLeft, trackY);
+  ctx.lineTo(trackRight, trackY);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#a68550";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(trackLeft, trackY - 1);
+  ctx.lineTo(trackRight, trackY - 1);
+  ctx.stroke();
+
+  // Tick marks along the track
+  ctx.strokeStyle = "rgba(216, 200, 158, 0.45)";
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i <= 10; i++) {
+    const tx = trackLeft + (trackWidth * i) / 10;
+    const tickH = i === 5 ? 10 : 6;
+    ctx.beginPath();
+    ctx.moveTo(tx, trackY - tickH);
+    ctx.lineTo(tx, trackY + tickH);
+    ctx.stroke();
+  }
+
+  // End brackets
+  for (const ex of [trackLeft, trackRight]) {
+    ctx.fillStyle = "#3f3322";
+    ctx.strokeStyle = "#b08d57";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ex, trackY, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Moveable pendulum ballast weight
+  ctx.fillStyle = b.dragging ? "#5eead4" : "#c9a461";
+  ctx.strokeStyle = "#3f2e18";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(weightX, trackY, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner brass core
+  ctx.fillStyle = "#2b2114";
+  ctx.beginPath();
+  ctx.arc(weightX, trackY, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Current position readout
+  ctx.fillStyle = "#e6cfa0";
+  ctx.font = "bold 13px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`BALLAST: ${percent}%`, weightX, trackY - 22);
+
+  ctx.fillStyle = "#94b8c7";
+  ctx.font = "12px Georgia, serif";
+  ctx.fillText("Drag weight or press Q / E to slide", WIDTH / 2, trackY + 28);
+
+  ctx.restore();
+}
+
 function drawPlayer() {
   if (state.screen !== "playing") return;
 
@@ -658,6 +796,7 @@ function render() {
   drawBackground();
   drawSunkenGalleon();
   drawMetronome();
+  drawRiggingTrack();
   drawPlayer();
   drawBubbles();
   drawHUD();
