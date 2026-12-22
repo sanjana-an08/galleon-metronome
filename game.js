@@ -64,6 +64,7 @@ const state = {
   lastBeatIndex: -1,
   beatPulse: 0,
   score: 0,
+  activationCount: 0,
   energy: 100,
   maxEnergy: 100,
   feedbackText: "PRESS SPACE OR CLICK ON THE BEAT",
@@ -226,6 +227,7 @@ function startGame() {
   const isTutorial = Boolean(state.selectedLevel.tutorial);
   state.bpm = state.selectedLevel.bpm;
   state.score = 0;
+  state.activationCount = 0;
   state.energy = state.maxEnergy;
   state.ballast.pos = isTutorial ? 0.25 : 0.5;
   state.platforms = buildPlatformsForLevel(state.selectedLevel);
@@ -322,6 +324,7 @@ function triggerBeatInput() {
   if (dist < 0.14) {
     state.score += Math.round(100 * syncBonus);
     state.energy = Math.min(state.maxEnergy, state.energy + (anySynced ? 10 : 6));
+    state.activationCount += 1;
     state.feedbackText = anySynced ? "SYNCED PERFECT!" : "PERFECT!";
     state.feedbackColor = "#5eead4";
     state.beatPulse = 1;
@@ -329,6 +332,7 @@ function triggerBeatInput() {
   } else if (dist < 0.26) {
     state.score += Math.round(50 * syncBonus);
     state.energy = Math.min(state.maxEnergy, state.energy + (anySynced ? 5 : 3));
+    state.activationCount += 1;
     state.feedbackText = "GOOD";
     state.feedbackColor = "#facc15";
     state.beatPulse = 0.65;
@@ -342,6 +346,17 @@ function triggerBeatInput() {
       triggerGameOver();
     }
   }
+
+  // Every-third-activation mechanic: reverse adjacent conveyor lanes
+  if (dist < 0.26 && state.activationCount > 0 && state.activationCount % 3 === 0) {
+    for (const lane of state.conveyors) {
+      lane.dir *= -1;
+    }
+    state.feedbackText = "3RD ACTIVATION — CONVEYORS REVERSED!";
+    state.feedbackColor = "#38bdf8";
+    playTone(440, 0.16, "triangle", 0.14);
+  }
+
   state.feedbackAlpha = 1;
 }
 
@@ -497,6 +512,15 @@ function drawBackground() {
     ctx.closePath();
     ctx.fill();
   }
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -653,6 +677,15 @@ function drawSunkenGalleon() {
   ctx.stroke();
   ctx.restore();
 
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -707,6 +740,15 @@ function drawMetronome() {
   ctx.arc(0, 0, 7, 0, Math.PI * 2);
   ctx.fill();
 
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -721,6 +763,15 @@ function drawBubbles() {
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -752,6 +803,8 @@ function drawHUD() {
   ctx.fillStyle = "#d8c89e";
   ctx.font = "bold 12px Georgia, serif";
   ctx.fillText(`BALLAST ENERGY: ${Math.ceil(state.energy)}%`, barX, barY + 32);
+  ctx.fillStyle = "#94b8c7";
+  ctx.fillText(`ACTIVATIONS: ${state.activationCount}  (${state.activationCount % 3}/3)`, barX, barY + 48);
 
   ctx.fillStyle = "rgba(8, 22, 32, 0.85)";
   ctx.fillRect(barX, barY, barW, barH);
@@ -767,6 +820,15 @@ function drawHUD() {
   ctx.fillStyle = state.feedbackColor;
   ctx.font = "bold 20px Georgia, serif";
   ctx.fillText(state.feedbackText, WIDTH / 2, HEIGHT - 24);
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -846,6 +908,8 @@ function updateConveyors(dt) {
 function drawConveyors() {
   if (state.screen !== "playing") return;
 
+  const reversalImminent = state.activationCount % 3 === 2;
+
   ctx.save();
   for (const lane of state.conveyors) {
     const top = lane.y - lane.height / 2;
@@ -854,8 +918,8 @@ function drawConveyors() {
     // Conveyor belt base
     ctx.fillStyle = "rgba(18, 34, 44, 0.9)";
     ctx.fillRect(lane.left, top, width, lane.height);
-    ctx.strokeStyle = "#5c4629";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = reversalImminent && Math.sin(state.time * 14) > 0 ? "#facc15" : "#5c4629";
+    ctx.lineWidth = reversalImminent ? 2.5 : 1.5;
     ctx.strokeRect(lane.left, top, width, lane.height);
 
     // Animated directional arrows
@@ -887,6 +951,15 @@ function drawConveyors() {
       ctx.stroke();
     }
   }
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -992,6 +1065,15 @@ function drawCannons() {
     ctx.arc(c.x - 4, c.y - 4, 4, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -1172,6 +1254,15 @@ function drawRiggingTrack() {
   ctx.font = "12px Georgia, serif";
   ctx.fillText("Drag weight or press Q / E to adjust tempo", WIDTH / 2, trackY + 50);
 
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
+
   ctx.restore();
 }
 
@@ -1236,6 +1327,15 @@ function drawPlayer() {
   ctx.strokeStyle = "#c9a461";
   ctx.lineWidth = 1.2;
   ctx.stroke();
+
+  // Reversal warning banner above conveyor lanes
+  if (reversalImminent) {
+    const blink = Math.sin(state.time * 14) > 0;
+    ctx.fillStyle = blink ? "#facc15" : "#f87171";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ CONVEYOR REVERSAL ON NEXT BEAT!", WIDTH / 2, state.conveyors[0].y - 18);
+  }
 
   ctx.restore();
 }
