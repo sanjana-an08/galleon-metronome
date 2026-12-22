@@ -16,10 +16,10 @@ const levelList = document.getElementById("levelList");
 const soundBtn = document.getElementById("soundBtn");
 
 const LEVELS = [
-  { id: "lagoon", name: "Calm Lagoon", bpm: 72, difficulty: "Easy" },
-  { id: "deck", name: "Sunken Deck", bpm: 84, difficulty: "Normal" },
-  { id: "trench", name: "Abyssal Trench", bpm: 108, difficulty: "Hard" },
-  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master" },
+  { id: "forgotten-deck", name: "The Forgotten Deck", bpm: 72, difficulty: "Tutorial", tutorial: true },
+  { id: "deck", name: "Sunken Deck", bpm: 84, difficulty: "Normal", tutorial: false },
+  { id: "trench", name: "Abyssal Trench", bpm: 108, difficulty: "Hard", tutorial: false },
+  { id: "kraken", name: "Kraken's Tempo", bpm: 132, difficulty: "Master", tutorial: false },
 ];
 
 // Web Audio API synthesizer for metronome & feedback sounds
@@ -56,9 +56,9 @@ function playTone(freq, duration, type = "sine", volume = 0.12) {
 const state = {
   screen: "menu", // "menu" | "instructions" | "levels" | "playing"
   soundEnabled: true,
-  selectedLevel: LEVELS[1],
+  selectedLevel: LEVELS[0],
   time: 0,
-  bpm: LEVELS[1].bpm,
+  bpm: LEVELS[0].bpm,
   beatTotal: 0,
   beatPhase: 0,
   lastBeatIndex: -1,
@@ -156,14 +156,24 @@ function triggerGameOver() {
 
 function startGame() {
   ensureAudio();
+  const isTutorial = Boolean(state.selectedLevel.tutorial);
   state.bpm = state.selectedLevel.bpm;
   state.score = 0;
   state.energy = state.maxEnergy;
-  state.ballast.pos = 0.5;
+  state.ballast.pos = isTutorial ? 0.25 : 0.5;
   state.lastBeatIndex = Math.floor(state.beatTotal);
-  state.feedbackText = "PRESS SPACE OR CLICK ON THE BEAT";
+
+  for (const c of state.cannons) {
+    c.stationary = isTutorial;
+    c.phase = "idle";
+    c.timer = 1.4;
+  }
+
+  state.feedbackText = isTutorial
+    ? "TUTORIAL: Slide ballast (Drag or Q/E) to match 72 BPM!"
+    : "PRESS SPACE OR CLICK ON THE BEAT";
   state.feedbackColor = "#d8c89e";
-  state.feedbackAlpha = 0.9;
+  state.feedbackAlpha = 0.95;
   setScreen("playing");
 }
 
@@ -754,6 +764,7 @@ function updateCannons(dt) {
   if (p.hitCooldown > 0) p.hitCooldown = Math.max(0, p.hitCooldown - dt);
 
   for (const c of state.cannons) {
+    if (c.stationary) continue;
     if (c.phase === "idle") {
       c.timer -= dt;
       if (c.timer <= 0) {
