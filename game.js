@@ -64,6 +64,15 @@ const state = {
   feedbackText: "PRESS SPACE OR CLICK ON THE BEAT",
   feedbackAlpha: 0.9,
   feedbackColor: "#d8c89e",
+  player: {
+    x: WIDTH / 2,
+    y: HEIGHT - 72,
+    vx: 0,
+    vy: 0,
+    speed: 230,
+    facing: 1,
+    walkPhase: 0,
+  },
   bubbles: [],
   rays: [
     { x: 180, width: 90, speed: 0.18, offset: 0 },
@@ -186,7 +195,10 @@ function triggerBeatInput() {
   state.feedbackAlpha = 1;
 }
 
+const keys = new Set();
+
 window.addEventListener("keydown", (e) => {
+  keys.add(e.code);
   if (e.code === "Escape" && state.screen !== "menu") {
     setScreen("menu");
     return;
@@ -195,6 +207,14 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     triggerBeatInput();
   }
+});
+
+window.addEventListener("keyup", (e) => {
+  keys.delete(e.code);
+});
+
+window.addEventListener("blur", () => {
+  keys.clear();
 });
 
 canvas.addEventListener("pointerdown", () => {
@@ -220,6 +240,10 @@ function update(dt) {
 
   state.beatPulse = Math.max(0, state.beatPulse - dt * 2.4);
   state.feedbackAlpha = Math.max(0.35, state.feedbackAlpha - dt * 0.7);
+
+  if (state.screen === "playing") {
+    updatePlayer(dt);
+  }
 
   // Update bubbles
   for (const b of state.bubbles) {
@@ -517,10 +541,124 @@ function drawHUD() {
   ctx.restore();
 }
 
+function updatePlayer(dt) {
+  const p = state.player;
+  let ix = 0;
+  let iy = 0;
+
+  if (keys.has("ArrowLeft") || keys.has("KeyA")) ix -= 1;
+  if (keys.has("ArrowRight") || keys.has("KeyD")) ix += 1;
+  if (keys.has("ArrowUp") || keys.has("KeyW")) iy -= 1;
+  if (keys.has("ArrowDown") || keys.has("KeyS")) iy += 1;
+
+  // Normalize diagonal movement
+  if (ix !== 0 && iy !== 0) {
+    const inv = 1 / Math.SQRT2;
+    ix *= inv;
+    iy *= inv;
+  }
+
+  const targetVx = ix * p.speed;
+  const targetVy = iy * p.speed;
+  const smoothing = 1 - Math.exp(-14 * dt);
+
+  p.vx += (targetVx - p.vx) * smoothing;
+  p.vy += (targetVy - p.vy) * smoothing;
+
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+
+  if (Math.abs(ix) > 0.01) {
+    p.facing = ix > 0 ? 1 : -1;
+  }
+
+  const speedMag = Math.hypot(p.vx, p.vy);
+  if (speedMag > 10) {
+    p.walkPhase += dt * 11;
+  } else {
+    p.walkPhase = 0;
+  }
+
+  // Screen & deck boundary restrictions
+  const minX = 28;
+  const maxX = WIDTH - 28;
+  const minY = HEIGHT - 125;
+  const maxY = HEIGHT - 24;
+
+  p.x = Math.max(minX, Math.min(maxX, p.x));
+  p.y = Math.max(minY, Math.min(maxY, p.y));
+}
+
+function drawPlayer() {
+  if (state.screen !== "playing") return;
+
+  const p = state.player;
+  const bob = Math.abs(Math.sin(p.walkPhase)) * 3.5;
+  const stride = Math.sin(p.walkPhase) * 6;
+
+  ctx.save();
+  ctx.translate(p.x, p.y);
+
+  // Ground shadow on deck
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 18, 16, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.scale(p.facing, 1);
+  ctx.translate(0, -bob);
+
+  // Boots / legs
+  ctx.strokeStyle = "#2b1d12";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-4, 4);
+  ctx.lineTo(-4 - stride, 16);
+  ctx.moveTo(4, 4);
+  ctx.lineTo(4 + stride, 16);
+  ctx.stroke();
+
+  // Pirate coat
+  ctx.fillStyle = "#7c2d2d";
+  ctx.beginPath();
+  ctx.moveTo(-11, -14);
+  ctx.lineTo(11, -14);
+  ctx.lineTo(13, 6);
+  ctx.lineTo(-13, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#c9a461";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Head
+  ctx.fillStyle = "#e6c39c";
+  ctx.beginPath();
+  ctx.arc(0, -22, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tricorn pirate hat
+  ctx.fillStyle = "#1c1917";
+  ctx.beginPath();
+  ctx.moveTo(-14, -26);
+  ctx.quadraticCurveTo(0, -39, 14, -26);
+  ctx.lineTo(8, -29);
+  ctx.lineTo(-8, -29);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#c9a461";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function render() {
   drawBackground();
   drawSunkenGalleon();
   drawMetronome();
+  drawPlayer();
   drawBubbles();
   drawHUD();
 }
