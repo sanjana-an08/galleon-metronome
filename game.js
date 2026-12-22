@@ -203,6 +203,9 @@ for (let i = 0; i < 36; i++) {
 
 function setScreen(screenName) {
   state.screen = screenName;
+  if (screenName !== "playing") {
+    keys.clear();
+  }
   mainMenu.classList.toggle("active", screenName === "menu");
   instructionsScreen.classList.toggle("active", screenName === "instructions");
   levelsScreen.classList.toggle("active", screenName === "levels");
@@ -391,6 +394,11 @@ function startGame() {
   state.maxCountdown = isFinal ? 6.0 : state.selectedLevel.id === "cannon-chamber" ? 7.5 : 10;
   state.syncCountdown = state.maxCountdown;
   state.energy = isFinal ? 75 : state.maxEnergy;
+  state.player.x = WIDTH / 2;
+  state.player.y = HEIGHT - 72;
+  state.player.vx = 0;
+  state.player.vy = 0;
+  state.player.hitCooldown = 0;
   state.platforms = buildPlatformsForLevel(state.selectedLevel);
   state.conveyors = buildConveyorsForLevel(state.selectedLevel);
   state.cannons = buildCannonsForLevel(state.selectedLevel);
